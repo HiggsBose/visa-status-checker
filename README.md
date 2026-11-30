@@ -2,7 +2,7 @@
 
 **Check your U.S. visa (CEAC) status like a human — with a real browser, human-like mouse movement, vision-model captcha reading, and scheduled monitoring with push notifications.**
 
-[![test](https://github.com/yourname/visa-status-checker/actions/workflows/test.yml/badge.svg)](https://github.com/yourname/visa-status-checker/actions/workflows/test.yml)
+[![test](https://github.com/HiggsBose/visa-status-checker/actions/workflows/test.yml/badge.svg)](https://github.com/HiggsBose/visa-status-checker/actions/workflows/test.yml)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 > 中文说明见 [README.zh-CN.md](README.zh-CN.md)
@@ -78,7 +78,7 @@
 ### Windows
 
 ```powershell
-git clone https://github.com/yourname/visa-status-checker.git
+git clone https://github.com/HiggsBose/visa-status-checker.git
 cd visa-status-checker
 .\start.cmd          # first run creates config.json / .env
 ```
@@ -93,7 +93,7 @@ Fill `config.json`, then run again:
 ### Linux / macOS
 
 ```bash
-git clone https://github.com/yourname/visa-status-checker.git
+git clone https://github.com/HiggsBose/visa-status-checker.git
 cd visa-status-checker
 cp config.example.json config.json   # fill in your case info
 cp .env.example .env                 # optional: notification keys
@@ -112,7 +112,7 @@ xvfb-run -a --server-args="-screen 0 1440x900x24" node src/cli.js --monitor
 ### Docker (recommended for servers)
 
 ```bash
-git clone https://github.com/yourname/visa-status-checker.git
+git clone https://github.com/HiggsBose/visa-status-checker.git
 cd visa-status-checker
 cp config.example.json config.json   # fill in your case info
 cp .env.example .env                 # fill in channel secrets

@@ -2,7 +2,7 @@
 
 **像普通人一样查询美国签证（CEAC）状态** —— 真实浏览器、拟人鼠标轨迹、视觉模型识别图形验证码、定时监控 + 推送通知。
 
-[![test](https://github.com/yourname/visa-status-checker/actions/workflows/test.yml/badge.svg)](https://github.com/yourname/visa-status-checker/actions/workflows/test.yml)
+[![test](https://github.com/HiggsBose/visa-status-checker/actions/workflows/test.yml/badge.svg)](https://github.com/HiggsBose/visa-status-checker/actions/workflows/test.yml)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 > English: [README.md](README.md)
@@ -58,7 +58,7 @@
 ### Windows
 
 ```powershell
-git clone https://github.com/yourname/visa-status-checker.git
+git clone https://github.com/HiggsBose/visa-status-checker.git
 cd visa-status-checker
 .\start.cmd          # 首次运行会生成 config.json / .env
 ```
@@ -81,7 +81,7 @@ cd visa-status-checker
 ### Linux / macOS
 
 ```bash
-git clone https://github.com/yourname/visa-status-checker.git
+git clone https://github.com/HiggsBose/visa-status-checker.git
 cd visa-status-checker
 cp config.example.json config.json   # 填写案号等信息
 cp .env.example .env                 # 可选：通知密钥
@@ -100,7 +100,7 @@ xvfb-run -a --server-args="-screen 0 1440x900x24" node src/cli.js --monitor
 ### Docker（服务器推荐）
 
 ```bash
-git clone https://github.com/yourname/visa-status-checker.git
+git clone https://github.com/HiggsBose/visa-status-checker.git
 cd visa-status-checker
 cp config.example.json config.json   # 填写案号等信息
 cp .env.example .env                 # 填写通知密钥

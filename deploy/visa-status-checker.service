@@ -8,7 +8,7 @@
 # Cloudflare 人机校验通过率显著高于纯 headless。
 [Unit]
 Description=US visa (CEAC) status monitor
-Documentation=https://github.com/yourname/visa-status-checker
+Documentation=https://github.com/HiggsBose/visa-status-checker
 After=network-online.target
 Wants=network-online.target
 
