@@ -129,7 +129,10 @@ export function saveJsonFile(file, value) {
 }
 
 export function createDailyStats(dateKey) {
-  return { date: dateKey, runs: 0, failures: 0, statusCounts: {}, lastStatus: '', firstAt: null, lastAt: null };
+  return {
+    date: dateKey, runs: 0, failures: 0, statusCounts: {},
+    lastStatus: '', lastFailureReason: '', firstAt: null, lastAt: null,
+  };
 }
 
 /** 读取当日统计；跨天或文件不存在时返回空统计。 */
@@ -142,8 +145,8 @@ export function loadDailyStats(file, tz = 'Asia/Shanghai', now = new Date()) {
   return createDailyStats(key);
 }
 
-/** 记录一次查询（成功记录状态分布，失败计入 failures）。 */
-export function recordDailyRun(stats, { type, fields }) {
+/** 记录一次查询（成功记录状态分布，失败计入 failures 并记下原因）。 */
+export function recordDailyRun(stats, { type, fields, message }) {
   const next = { ...stats, statusCounts: { ...(stats.statusCounts || {}) } };
   next.runs += 1;
   const nowIso = new Date().toISOString();
@@ -155,6 +158,7 @@ export function recordDailyRun(stats, { type, fields }) {
     next.lastStatus = status;
   } else {
     next.failures = (next.failures || 0) + 1;
+    next.lastFailureReason = String(message || type || '未知原因').slice(0, 300);
   }
   return next;
 }

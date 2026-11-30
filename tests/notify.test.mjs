@@ -93,6 +93,15 @@ test('每日总结：无数据时给出明确提示', () => {
   assert.match(p.text, /未获取到状态/);
 });
 
+test('每日总结：包含最近失败原因', () => {
+  const stats = {
+    date: '2026-11-30', runs: 2, failures: 1, statusCounts: {},
+    lastFailureReason: 'Cloudflare 封禁了当前 IP（403 拦截页）',
+  };
+  const p = buildDailySummaryPayload({ label: 'BEIJING / NIV', stats });
+  assert.match(p.text, /最近失败原因：Cloudflare 封禁了当前 IP/);
+});
+
 test('计时通知标题包含 Refused→Issued 天数且脱敏案号', () => {
   const report = {
     text: '开始计时：2026-09-15（面签日期（手动配置））',

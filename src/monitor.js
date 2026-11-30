@@ -187,7 +187,9 @@ export async function runMonitor(cfg, { log, runOnce = false, maxRuns } = {}) {
       }
 
       // 每次查询都计入当日统计
-      const daily = recordDailyRun(loadDailyStats(cfg.monitor.dailyStatsFile, tz), { type: outcome.type, fields });
+      const daily = recordDailyRun(loadDailyStats(cfg.monitor.dailyStatsFile, tz), {
+        type: outcome.type, fields, message: outcome.message,
+      });
       saveDailyStats(cfg.monitor.dailyStatsFile, daily);
 
       if (outcome.type === 'result') {

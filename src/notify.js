@@ -56,6 +56,7 @@ export function formatDailySummary({ stats = {}, at = nowLocal() }) {
   } else {
     lines.push('状态分布：（今日未获取到状态）');
   }
+  if (stats.lastFailureReason) lines.push(`最近失败原因：${stats.lastFailureReason}`);
   if (stats.lastStatus) lines.push(`最后一次状态：${stats.lastStatus}`);
   if (stats.firstAt) lines.push(`首次查询：${stats.firstAt}`);
   if (stats.lastAt) lines.push(`最后查询：${stats.lastAt}`);

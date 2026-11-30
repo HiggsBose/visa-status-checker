@@ -95,11 +95,12 @@ test('recordDailyRun 统计成功与失败', () => {
   stats = recordDailyRun(stats, { type: 'result', fields: { Status: 'Issued' } });
   stats = recordDailyRun(stats, { type: 'result', fields: { Status: 'Issued' } });
   stats = recordDailyRun(stats, { type: 'result', fields: { Status: 'Ready' } });
-  stats = recordDailyRun(stats, { type: 'not-found', fields: {} });
+  stats = recordDailyRun(stats, { type: 'not-found', fields: {}, message: 'Your search did not return any data.' });
   assert.equal(stats.runs, 4);
   assert.equal(stats.failures, 1);
   assert.deepEqual(stats.statusCounts, { Issued: 2, Ready: 1 });
   assert.equal(stats.lastStatus, 'Ready');
+  assert.match(stats.lastFailureReason, /did not return any data/);
   assert.ok(stats.firstAt);
   assert.ok(stats.lastAt);
 });
