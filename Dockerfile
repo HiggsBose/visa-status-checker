@@ -1,9 +1,9 @@
-// syntax=docker/dockerfile:1
+# syntax=docker/dockerfile:1
 # 美签状态查询 / 监控 —— 服务器版镜像
 #
 # 设计要点：
 #  - 内置 chromium + Xvfb：以"有头"模式运行，Cloudflare 通过率更高
-#  - 非 root 用户运行，避免 --no-sandbox 之外的权限问题
+#  - 容器内以 root 运行，避免 bind mount 的属主问题（Chromium 使用 --no-sandbox）
 #  - 配置 / 数据 / 输出 / 浏览器 profile 都通过 volume 挂载
 FROM node:24-bookworm-slim
 
