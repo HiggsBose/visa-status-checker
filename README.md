@@ -189,6 +189,7 @@ For IV cases completed before 2022-01-01, CEAC asks you to put `NA` into passpor
 "notify": {
   "channels": [
     { "type": "feishu",   "enabled": true, "webhook": "${FEISHU_WEBHOOK}" },
+    { "type": "lark-cli", "enabled": false, "executable": "lark-cli", "identity": "bot", "userId": "ou_xxx" },
     { "type": "telegram", "enabled": false, "token": "${TELEGRAM_BOT_TOKEN}", "chatId": "" },
     { "type": "ntfy",     "enabled": false, "url": "https://ntfy.sh", "topic": "my-visa" },
     { "type": "email",    "enabled": false, "to": "me@example.com",
@@ -203,6 +204,7 @@ For IV cases completed before 2022-01-01, CEAC asks you to put `NA` into passpor
 | Channel | Best for | Setup |
 | --- | --- | --- |
 | **Feishu / Lark bot** | If you live in Lark (like me) — instant mobile push, no extra app | Group chat → Settings → Bots → Custom bot → copy webhook. Put it in `.env` as `FEISHU_WEBHOOK` |
+| **Feishu CLI (`lark-cli`)** | If you already use the official Feishu CLI — no webhook/group needed, sends a DM directly | `npm i -g @larksuite/cli && lark-cli auth login`, then set `"type": "lark-cli"` with your `userId` (open_id). Works with bot identity out of the box |
 | **Telegram bot** | Public project users, anywhere | Talk to @BotFather → token; get your `chat_id` (e.g. via @userinfobot) |
 | **ntfy** | Zero-account, open-source friendly | Pick a topic on `ntfy.sh`, install the app, subscribe |
 | **Email** | Universal fallback | SMTP credentials (QQ/163 need an app password) |

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildFeishuBody, buildTelegramBody, buildNtfyRequest, buildBarkUrl,
-  buildStatusPayload, buildFailurePayload, formatStatusText,
+  buildStatusPayload, buildFailurePayload, formatStatusText, buildLarkCliArgs,
 } from '../src/notify.js';
 
 const payload = {
@@ -69,4 +69,18 @@ test('失败通知包含原因与脱敏案号', () => {
   assert.match(p.title, /失败/);
   assert.match(p.text, /验证码多次被拒/);
   assert.match(p.text, /AA\*\*\*\*\*\*EF/);
+});
+
+test('lark-cli 参数：默认 bot 身份 + 私聊 open_id', () => {
+  const args = buildLarkCliArgs({ userId: 'ou_xxx', text: 'hi' });
+  assert.deepEqual(args, ['im', '+messages-send', '--as', 'bot', '--user-id', 'ou_xxx', '--text', 'hi']);
+});
+
+test('lark-cli 参数：chatId 优先、可切换 user 身份', () => {
+  const args = buildLarkCliArgs({ identity: 'user', chatId: 'oc_xxx', userId: 'ou_xxx', text: 'hi' });
+  assert.deepEqual(args, ['im', '+messages-send', '--as', 'user', '--chat-id', 'oc_xxx', '--text', 'hi']);
+});
+
+test('lark-cli 参数：缺少接收方时报错', () => {
+  assert.throws(() => buildLarkCliArgs({ text: 'hi' }), /userId/);
 });

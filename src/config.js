@@ -173,9 +173,10 @@ export function validateConfig(cfg, source = 'config') {
 
   const channels = (cfg.notify?.channels || []).filter((c) => c && c.enabled !== false);
   for (const ch of channels) {
-    const known = ['feishu', 'telegram', 'ntfy', 'email', 'webhook', 'bark', 'console'];
+    const known = ['feishu', 'lark-cli', 'telegram', 'ntfy', 'email', 'webhook', 'bark', 'console'];
     if (!known.includes(ch.type)) problems.push(`未知的通知渠道类型：${ch.type}`);
     if (ch.type === 'feishu' && !ch.webhook) problems.push('feishu 通知需要配置 webhook');
+    if (ch.type === 'lark-cli' && !ch.userId && !ch.chatId) problems.push('lark-cli 通知需要配置 userId（open_id）或 chatId');
     if (ch.type === 'telegram' && (!ch.token || !ch.chatId)) problems.push('telegram 通知需要 token 与 chatId');
     if (ch.type === 'ntfy' && !ch.topic) problems.push('ntfy 通知需要 topic');
     if (ch.type === 'webhook' && !ch.url) problems.push('webhook 通知需要 url');

@@ -165,6 +165,7 @@ IV 若在 2022-01-01 前完成 DS-160，按页面提示护照号与姓氏填 `NA
 "notify": {
   "channels": [
     { "type": "feishu",   "enabled": true, "webhook": "${FEISHU_WEBHOOK}" },
+    { "type": "lark-cli", "enabled": false, "executable": "lark-cli", "identity": "bot", "userId": "ou_xxx" },
     { "type": "telegram", "enabled": false, "token": "${TELEGRAM_BOT_TOKEN}", "chatId": "" },
     { "type": "ntfy",     "enabled": false, "url": "https://ntfy.sh", "topic": "my-visa" },
     { "type": "email",    "enabled": false, "to": "me@example.com",
@@ -178,7 +179,8 @@ IV 若在 2022-01-01 前完成 DS-160，按页面提示护照号与姓氏填 `NA
 
 | 渠道 | 适合谁 | 怎么配 |
 | --- | --- | --- |
-| **飞书 / Lark 自定义机器人** | 日常用飞书的人（推荐，手机直接收推送，国内直连） | 群设置 → 机器人 → 自定义机器人 → 复制 webhook，填到 `.env` 的 `FEISHU_WEBHOOK` |
+| **飞书 / Lark 自定义机器人** | 日常用飞书的人（手机直接收推送，国内直连） | 群设置 → 机器人 → 自定义机器人 → 复制 webhook，填到 `.env` 的 `FEISHU_WEBHOOK` |
+| **飞书 CLI（`lark-cli`）** | 已经装了官方飞书 CLI 的人（免建群/免 webhook，直接私聊自己） | `npm i -g @larksuite/cli && lark-cli auth login`，渠道填 `"type": "lark-cli"` + 你的 `userId`（open_id）。默认用 bot 身份即可 |
 | **Telegram Bot** | 开源项目用户、境外网络 | @BotFather 拿 token，向 @userinfobot 要 chat_id |
 | **ntfy** | 零账号、开源友好 | 在 `ntfy.sh` 选个 topic，装 App 订阅 |
 | **邮件 SMTP** | 通用兜底 | 填 SMTP 账号（QQ/163 用授权码） |

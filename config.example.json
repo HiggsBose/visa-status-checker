@@ -68,6 +68,14 @@
         "webhook": "${FEISHU_WEBHOOK}"
       },
       {
+        "type": "lark-cli",
+        "enabled": false,
+        "executable": "lark-cli",
+        "identity": "bot",
+        "userId": "",
+        "chatId": ""
+      },
+      {
         "type": "telegram",
         "enabled": false,
         "token": "${TELEGRAM_BOT_TOKEN}",

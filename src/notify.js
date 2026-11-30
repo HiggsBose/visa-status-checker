@@ -1,9 +1,11 @@
-// 通知渠道：飞书 / Telegram / ntfy / 邮件 / 通用 webhook / Bark / 控制台。
+// 通知渠道：飞书 / 飞书 CLI / Telegram / ntfy / 邮件 / 通用 webhook / Bark / 控制台。
 //
-// 所有 HTTP 渠道都用全局 fetch，无需额外依赖；邮件走可选依赖 nodemailer。
+// 所有 HTTP 渠道都用全局 fetch，无需额外依赖；邮件走可选依赖 nodemailer；
+// lark-cli 渠道通过子进程调用本机飞书 CLI（免建群机器人 webhook）。
+import { spawn } from 'node:child_process';
 import { nowLocal } from './util.js';
 
-export const CHANNEL_TYPES = ['feishu', 'telegram', 'ntfy', 'email', 'webhook', 'bark', 'console'];
+export const CHANNEL_TYPES = ['feishu', 'lark-cli', 'telegram', 'ntfy', 'email', 'webhook', 'bark', 'console'];
 
 export function formatStatusText({ caseMasked, fields = {}, changes = [], at = nowLocal(), url = '' }) {
   const lines = [`Application ID: ${caseMasked || '(已脱敏)'}`];
@@ -75,6 +77,66 @@ export function buildNtfyRequest(payload, baseUrl, topic) {
 export function buildBarkUrl(baseUrl, payload) {
   const base = String(baseUrl || 'https://api.day.app').replace(/\/+$/, '');
   return `${base}/${encodeURIComponent(payload.title)}/${encodeURIComponent(payload.text)}`;
+}
+
+/**
+ * 构造 lark-cli 发消息参数（纯函数，便于单测）。
+ * 例：lark-cli im +messages-send --as bot --user-id ou_xxx --text "..."
+ */
+export function buildLarkCliArgs({ identity = 'bot', userId, chatId, text }) {
+  if (!chatId && !userId) throw new Error('lark-cli 通知需要配置 userId（open_id）或 chatId');
+  const args = ['im', '+messages-send', '--as', identity === 'user' ? 'user' : 'bot'];
+  if (chatId) args.push('--chat-id', chatId);
+  else args.push('--user-id', userId);
+  args.push('--text', text);
+  return args;
+}
+
+function runProcess(exe, args, timeoutMs) {
+  return new Promise((resolve, reject) => {
+    let child;
+    try {
+      child = spawn(exe, args, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    } catch (e) {
+      return reject(new Error(`无法启动 ${exe}：${e.message}`));
+    }
+    let stdout = '';
+    let stderr = '';
+    let settled = false;
+    const finish = (fn, value) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      fn(value);
+    };
+    const timer = setTimeout(() => {
+      try { child.kill('SIGKILL'); } catch { /* 进程可能已退出 */ }
+      finish(reject, new Error(`lark-cli 执行超时（${timeoutMs}ms）`));
+    }, timeoutMs);
+
+    child.stdout.on('data', (d) => { stdout += d.toString('utf8'); });
+    child.stderr.on('data', (d) => { stderr += d.toString('utf8'); });
+    child.on('error', (e) => finish(reject, new Error(`无法启动 ${exe}：${e.message}`)));
+    child.on('close', (code) => {
+      if (code === 0) finish(resolve, stdout);
+      else finish(reject, new Error(`lark-cli 退出码 ${code}：${(stderr || stdout).slice(-300)}`));
+    });
+  });
+}
+
+async function sendLarkCli(ch, payload, cfg) {
+  const exe = ch.executable || process.env.LARK_CLI || 'lark-cli';
+  const text = `${payload.title}\n\n${payload.text}`;
+  const args = buildLarkCliArgs({ identity: ch.identity, userId: ch.userId, chatId: ch.chatId, text });
+  const stdout = await runProcess(exe, args, cfg.notify.timeoutMs);
+  // lark-cli 成功信封是 {"ok": true}；失败时退出码非 0 已在上面抛错
+  try {
+    const j = JSON.parse(stdout);
+    if (j.ok === false) throw new Error(`lark-cli 返回失败：${JSON.stringify(j).slice(0, 300)}`);
+  } catch (e) {
+    if (e instanceof SyntaxError) return; // 非 JSON 但退出码 0，视为成功
+    throw e;
+  }
 }
 
 async function fetchWithTimeout(url, options, timeoutMs) {
@@ -165,6 +227,7 @@ async function sendConsole(ch, payload) {
 
 const SENDERS = {
   feishu: sendFeishu,
+  'lark-cli': sendLarkCli,
   telegram: sendTelegram,
   ntfy: sendNtfy,
   bark: sendBark,

@@ -123,6 +123,16 @@ test('配置校验：启用通知渠道时必需字段缺失会报错', () => {
   assert.throws(() => validateConfig(base), /telegram/);
 });
 
+test('配置校验：lark-cli 渠道缺少接收方会报错', () => {
+  const base = structuredClone(DEFAULT_CONFIG);
+  base.caseNumber = 'AA00ABCDEF';
+  base.location = 'CHINA, BEIJING';
+  base.passportNumber = 'E12345678';
+  base.surname = 'ZHANG';
+  base.notify.channels = [{ type: 'lark-cli', enabled: true, executable: 'lark-cli', identity: 'bot', userId: '', chatId: '' }];
+  assert.throws(() => validateConfig(base), /lark-cli/);
+});
+
 test('视觉模型协议推断：anthropic 关键词 / 其余按 openai', () => {
   assert.equal(inferApiType('https://api.anthropic.com/v1'), 'anthropic');
   assert.equal(inferApiType('https://api.openai.com/v1'), 'openai');
