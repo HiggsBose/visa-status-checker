@@ -166,6 +166,8 @@ IV 若在 2022-01-01 前完成 DS-160，按页面提示护照号与姓氏填 `NA
 | `notifyOnFailure` / `failureNotifyEvery` | 连续失败 N 次后通知（默认关闭） |
 | `changeReminderMinutes` | 状态变更后多少分钟再提醒一次（默认 5，0 = 关闭） |
 | `dailySummaryTime` / `timeZone` | 每日总结时间与时区（默认 22:00 / Asia/Shanghai） |
+| `startupDelayMinutes` | 启动冷却：启动后先等 N 分钟再查询（默认 0；被封禁时可设 120） |
+| `blockBackoffMaxMinutes` | 检测到 Cloudflare 封禁时的最大退避（默认 360 分钟，按 2ⁿ 递增） |
 | `statusFields` | 参与比对的字段 |
 | `stateFile` / `dailyStatsFile` | 状态文件与每日统计文件位置 |
 

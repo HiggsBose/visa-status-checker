@@ -61,6 +61,8 @@
     "changeReminderMinutes": 5,
     "dailySummaryTime": "22:00",
     "timeZone": "Asia/Shanghai",
+    "startupDelayMinutes": 0,
+    "blockBackoffMaxMinutes": 360,
     "statusFields": ["Status", "StatusDetails", "Case Last Updated"],
     "stateFile": "data/state.json",
     "dailyStatsFile": "data/daily.json"

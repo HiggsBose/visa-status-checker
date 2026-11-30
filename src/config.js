@@ -79,6 +79,10 @@ export const DEFAULT_CONFIG = {
     changeReminderMinutes: 5,    // 变更通知后，隔多久再提醒一次（0 = 不提醒）
     dailySummaryTime: '22:00',   // 每天发送总结的时间（时区见 timeZone）
     timeZone: 'Asia/Shanghai',
+    // 启动冷却：启动后先等 N 分钟再查询（用于等 Cloudflare 封禁解除）
+    startupDelayMinutes: 0,
+    // 检测到 Cloudflare IP 封禁时，按 2^n 退避，最长 N 分钟
+    blockBackoffMaxMinutes: 360,
     statusFields: ['Status', 'StatusDetails', 'Case Last Updated'],
     stateFile: 'data/state.json',
     dailyStatsFile: 'data/daily.json',

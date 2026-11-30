@@ -182,6 +182,8 @@ For IV cases completed before 2022-01-01, CEAC asks you to put `NA` into passpor
 | `notifyOnFailure` / `failureNotifyEvery` | Notify after N consecutive failures (off by default) |
 | `changeReminderMinutes` | Re-send a reminder N minutes after a change (default 5, 0 = off) |
 | `dailySummaryTime` / `timeZone` | Daily summary time & timezone (default 22:00 / Asia/Shanghai) |
+| `startupDelayMinutes` | Cooldown before the first query (default 0; e.g. 120 after a Cloudflare block) |
+| `blockBackoffMaxMinutes` | Max backoff when a Cloudflare block is detected (default 360, doubling each time) |
 | `statusFields` | Fields compared for changes |
 | `stateFile` / `dailyStatsFile` | State file and daily-stats file locations |
 

@@ -115,6 +115,7 @@ export async function runMonitor(cfg, { log, runOnce = false, maxRuns } = {}) {
 
   let runCount = 0;
   let failures = 0;
+  let blockedStreak = 0;
   let stoppedBySignal = false;
   let state = loadState(cfg.monitor.stateFile);
   let dailyTimer = null;
@@ -131,6 +132,15 @@ export async function runMonitor(cfg, { log, runOnce = false, maxRuns } = {}) {
     }
 
     for (;;) {
+      // 启动冷却：刚启动时先不查询，避免撞上 Cloudflare 封禁（封禁会因持续请求被刷新）
+      if (runCount === 0 && !runOnce) {
+        const startupDelay = Number(cfg.monitor.startupDelayMinutes) || 0;
+        if (startupDelay > 0) {
+          log.info(`启动冷却：${startupDelay} 分钟内不发起查询（等待潜在封禁解除）`);
+          const reason = await interruptibleSleep(startupDelay * 60 * 1000, log);
+          if (reason === 'signal') { stoppedBySignal = true; break; }
+        }
+      }
       runCount += 1;
       log.info(`第 ${runCount} 轮查询开始（${nowLocal()}）`);
 
@@ -206,7 +216,20 @@ export async function runMonitor(cfg, { log, runOnce = false, maxRuns } = {}) {
 
       if (runOnce || (limit > 0 && runCount >= limit)) break;
 
-      const delay = computeNextDelay(cfg.monitor);
+      // Cloudflare 封禁会因持续请求不断刷新，检测到封禁时指数退避
+      const blocked = outcome.type === 'error' && /封禁|blocked/i.test(outcome.message || '');
+      let delay;
+      if (blocked && cfg.monitor.blockBackoff !== false) {
+        blockedStreak += 1;
+        const maxBackoff = Number(cfg.monitor.blockBackoffMaxMinutes) || 360;
+        const interval = Number(cfg.monitor.intervalMinutes) || 60;
+        const backoffMinutes = Math.min(maxBackoff, interval * 2 ** Math.min(blockedStreak, 6));
+        delay = Math.round(backoffMinutes * 60 * 1000);
+        log.warn(`检测到 Cloudflare 封禁，退避 ${Math.round(backoffMinutes)} 分钟后再试（连续第 ${blockedStreak} 次）`);
+      } else {
+        blockedStreak = 0;
+        delay = computeNextDelay(cfg.monitor);
+      }
       log.info(`下次查询：${new Date(Date.now() + delay).toLocaleString('zh-CN', { hour12: false })}（约 ${Math.round(delay / 60000)} 分钟后）`);
       const reason = await interruptibleSleep(delay, log);
       if (reason === 'signal') { stoppedBySignal = true; break; }
