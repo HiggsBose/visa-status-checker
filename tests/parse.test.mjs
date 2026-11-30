@@ -130,3 +130,35 @@ test('extractCodeCandidate 不把普通英文单词当验证码', () => {
 test('extractCodeCandidate 允许纯字母验证码', () => {
   assert.equal(extractCodeCandidate('The code is GKPXLW'), 'GKPXLW');
 });
+
+const REAL_RESULT_PAGE = `
+Visa Status Check
+NONIMMIGRANT VISA APPLICATION
+Refused
+Application ID or Case Number : AA00TEST01
+Case Created: 25-Nov-2026
+Case Last Updated: 30-Nov-2026
+A U.S. consular officer has adjudicated and refused your visa application. Please follow any instructions provided by the consular officer.
+For more information, please visit TRAVEL.STATE.GOV or the website for the Embassy or Consulate at which you made your visa application.
+Close
+Visa Status Check
+Welcome! On this website, you can check your U.S. visa application status.
+Enter the code as shown
+`;
+
+test('解析真实 CEAC 结果页（结果页底部带表单）', () => {
+  const out = parseOutcome(REAL_RESULT_PAGE);
+  assert.equal(out.type, 'result');
+  assert.equal(out.fields.Status, 'Refused');
+  assert.equal(out.fields['Application ID'], 'AA00TEST01');
+  assert.equal(out.fields['Case Created'], '25-Nov-2026');
+  assert.equal(out.fields['Case Last Updated'], '30-Nov-2026');
+  assert.match(out.fields['Status Details'], /consular officer/i);
+});
+
+test('解析多词状态（Administrative Processing）', () => {
+  const page = REAL_RESULT_PAGE.replace('Refused', 'Administrative Processing');
+  const out = parseOutcome(page);
+  assert.equal(out.type, 'result');
+  assert.equal(out.fields.Status, 'Administrative Processing');
+});

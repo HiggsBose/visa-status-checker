@@ -74,6 +74,11 @@ export function buildLaunchOptions(cfg, { platform = process.platform, env = pro
     timeout: cfg.browser.timeoutMs,
   };
 
+  // 走系统代理（例如 127.0.0.1:7897 的 Clash），与日常 Chrome 保持同一出口 IP
+  if (cfg.browser.proxy) {
+    options.proxy = { server: String(cfg.browser.proxy) };
+  }
+
   if (cfg.browser.executablePath) {
     options.executablePath = cfg.browser.executablePath;
   } else if (cfg.browser.channel) {

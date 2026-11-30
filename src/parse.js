@@ -28,6 +28,7 @@ const VALIDATION_ERROR_RE = [
 
 export const RESULT_LABELS = [
   'Application ID',
+  'Case Created',
   'Immigrant Visa Case Number',
   'Case Number',
   'Passport Number',
@@ -78,6 +79,50 @@ export function extractFields(text) {
 }
 
 /**
+ * 解析 CEAC 真实结果页。
+ * 真实页面结构类似：
+ *   NONIMMIGRANT VISA APPLICATION
+ *   <Status（如 Refused / Issued / Administrative Processing）>
+ *   Application ID or Case Number : AA00XXXXXX
+ *   Case Created: 25-Nov-2026
+ *   Case Last Updated: 30-Nov-2026
+ *   <一段说明文字>
+ * 注意：结果页底部仍然带着查询表单，所以不能只靠 "Enter the code as shown" 判断是否在表单页。
+ */
+const RESULT_HEADING_RE = /(?:NON)?IMMIGRANT VISA APPLICATION\s+([A-Za-z][A-Za-z ]{1,40}?)\s+Application ID(?:\s+or\s+Case Number)?/i;
+
+export function parseCeacResultPage(text) {
+  const m = text.match(RESULT_HEADING_RE);
+  if (!m) return null;
+
+  const status = normalizeText(m[1]);
+  const appM = text.match(/Application ID(?:\s+or\s+Case Number)?\s*[:：]\s*([A-Z0-9]+)/i);
+  const createdM = text.match(/Case Created\s*[:：]\s*([0-9A-Za-z\-]+)/i);
+  const updatedM = text.match(/Case Last Updated\s*[:：]\s*([0-9A-Za-z\-]+)/i);
+  if (!appM && !updatedM) return null;
+
+  const fields = { Status: status };
+  if (appM) fields['Application ID'] = appM[1];
+  if (createdM) fields['Case Created'] = createdM[1];
+  if (updatedM) fields['Case Last Updated'] = updatedM[1];
+
+  const start = text.search(/Case Last Updated\s*[:：]/i);
+  if (start >= 0) {
+    let rest = text.slice(start).replace(/Case Last Updated\s*[:：]\s*[0-9A-Za-z\-]+/i, '').trim();
+    const stopPatterns = [/For more information/i, /\bClose\b/i];
+    let cut = rest.length;
+    for (const re of stopPatterns) {
+      const idx = rest.search(re);
+      if (idx > 0) cut = Math.min(cut, idx);
+    }
+    const details = rest.slice(0, cut).trim();
+    if (details) fields['Status Details'] = details;
+  }
+
+  return { type: 'result', fields, text };
+}
+
+/**
  * 判定当前页面处于什么状态。
  * @returns {{type:'pending'|'captcha-error'|'not-found'|'result'|'error', fields?:object, message?:string, text:string}}
  */
@@ -99,6 +144,8 @@ export function parseOutcome(rawText) {
   if (VALIDATION_ERROR_RE.some((re) => re.test(text))) {
     return { type: 'validation-error', message: firstMatchLine(text, VALIDATION_ERROR_RE), text };
   }
+  const ceacResult = parseCeacResultPage(text);
+  if (ceacResult) return ceacResult;
   if (hasResultLabels && !onForm) {
     return { type: 'result', fields, text };
   }

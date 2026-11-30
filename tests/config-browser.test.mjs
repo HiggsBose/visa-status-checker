@@ -66,6 +66,13 @@ test('显式 executablePath 优先于 channel', () => {
   assert.equal(opts.channel, undefined);
 });
 
+test('browser.proxy 会传递给 Playwright', () => {
+  const cfg = browserCfg();
+  cfg.browser.proxy = 'http://127.0.0.1:7897';
+  const opts = buildLaunchOptions(cfg, { platform: 'win32', detect: () => null });
+  assert.deepEqual(opts.proxy, { server: 'http://127.0.0.1:7897' });
+});
+
 test('平台候选路径覆盖三大平台', () => {
   for (const platform of ['win32', 'darwin', 'linux']) {
     assert.ok(Array.isArray(PLATFORM_CHROME_CANDIDATES[platform]));

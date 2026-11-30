@@ -143,6 +143,7 @@ IV 若在 2022-01-01 前完成 DS-160，按页面提示护照号与姓氏填 `NA
 | `disableDevShm` | Docker 内设 `true`（或 `VISA_DISABLE_DEV_SHM=1`） |
 | `hiddenDesktop` | **仅 Windows**：在隐藏桌面上运行有头 Chrome——窗口不显示，但仍是真实有头浏览器（不需要虚拟显示器驱动） |
 | `hiddenDesktopPort` | 隐藏桌面模式的 CDP 调试端口（默认 19222） |
+| proxy | 可选 HTTP 代理，如 http://127.0.0.1:7897。Playwright 启动的 Chrome 可能不走系统代理，填上可让程序与你日常 Chrome 使用同一出口 IP |
 
 ### 验证码
 
@@ -342,7 +343,7 @@ unit 里用 `xvfb-run … node src/cli.js --monitor` 以非 root 用户运行。
 
 | 现象 | 处理 |
 | --- | --- |
-| 页面出现 `Sorry, you have been blocked` | Cloudflare 封了当前出口 IP（短时间高频访问会触发）。**等 30–60 分钟再试**，不要连续重试；监控会按 60 分钟间隔自动恢复 |
+| 页面出现 Sorry, you have been blocked | 可能是出口 IP 被临时封禁，**也可能是 .chrome-profile 这个浏览器 profile 被标记**。先等 30–60 分钟；仍不行就删掉 .chrome-profile/ 用全新 profile（会重新过一次人机验证，之后正常）；或给 rowser.proxy 配置一个干净出口 |
 | `未找到可用的 Chrome/Chromium` | 安装 Chrome，或设置 `CHROME_PATH` / `browser.executablePath` |
 | 卡在"等待 Cloudflare" | 全新 profile 首次最严格，把窗口切到前台手动点一次复选框；之后会复用 Cookie |
 | `Passport Number is required.` / `First 5 Letters of Surname is required.` | NIV 查询必须同时填 `passportNumber` 与 `surname` |

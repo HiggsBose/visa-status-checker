@@ -16,6 +16,7 @@
     "keepOpen": false,
     "noSandbox": false,
     "disableDevShm": false,
+    "proxy": "",
     "extraArgs": [],
     "hiddenDesktop": false,
     "hiddenDesktopPort": 19222

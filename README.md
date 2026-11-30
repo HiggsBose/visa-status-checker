@@ -158,6 +158,7 @@ For IV cases completed before 2022-01-01, CEAC asks you to put `NA` into passpor
 | `disableDevShm` | `true` in Docker (or set `VISA_DISABLE_DEV_SHM=1`) |
 | `hiddenDesktop` | **Windows only**: run headed Chrome on a hidden desktop — no visible window, but still a real headed browser (no virtual-display driver needed) |
 | `hiddenDesktopPort` | CDP debug port for hidden-desktop mode (default 19222) |
+| proxy | Optional HTTP proxy, e.g. http://127.0.0.1:7897. Playwright-launched Chrome may bypass the system proxy; set this to share your daily browser's egress IP |
 
 ### Captcha
 
@@ -389,7 +390,7 @@ If you fork this project, keep the same defaults: don't commit `config.json`, `.
 
 | Symptom | Fix |
 | --- | --- |
-| `Sorry, you have been blocked` page | Cloudflare blocked your egress IP (usually caused by a burst of requests). **Wait 30–60 minutes**, do not retry in a loop; the monitor recovers automatically on its next interval |
+| Sorry, you have been blocked page | Could be a temporary IP block **or the .chrome-profile browser profile being flagged**. Wait 30–60 minutes first; if it persists, delete .chrome-profile/ and use a fresh profile (it passes the human check once), or set rowser.proxy to a clean egress |
 | `未找到可用的 Chrome/Chromium` | Install Chrome, or set `CHROME_PATH` / `browser.executablePath` |
 | Stuck on "waiting for Cloudflare" | First run on a fresh profile is strictest — let the window come to front and click the checkbox manually; later runs reuse cookies |
 | `Passport Number is required.` / `First 5 Letters of Surname is required.` | NIV queries need both `passportNumber` and `surname` |

@@ -26,6 +26,9 @@ export const DEFAULT_CONFIG = {
     keepOpen: false,
     noSandbox: false,       // Docker/root 环境设为 true（或 VISA_NO_SANDBOX=1）
     disableDevShm: false,   // Docker 内建议 true（或 VISA_DISABLE_DEV_SHM=1）
+    // 浏览器代理，例如 "http://127.0.0.1:7897"。留空 = 使用 Chrome 默认网络设置。
+    // 注意：Playwright 启动的 Chrome 默认可能直连，若需要和日常 Chrome 同一出口 IP 请显式填写。
+    proxy: '',
     // 追加的 Chrome 启动参数，例如把窗口移到屏幕外实现"无感"后台运行：
     // ["--window-position=-2400,-1400"]
     extraArgs: [],
