@@ -1,0 +1,41 @@
+{
+  "name": "visa-status-checker",
+  "version": "1.0.0",
+  "description": "CEAC U.S. visa status checker: human-like browser automation, vision-model captcha recognition, scheduled monitoring and notifications",
+  "type": "module",
+  "license": "MIT",
+  "bin": {
+    "visa-status": "./src/cli.js"
+  },
+  "scripts": {
+    "start": "node src/cli.js",
+    "check": "node src/cli.js",
+    "monitor": "node src/cli.js --monitor",
+    "notify-test": "node src/cli.js --notify-test",
+    "init": "node src/cli.js --init",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "dependencies": {
+    "playwright-core": "^1.65.1"
+  },
+  "optionalDependencies": {
+    "nodemailer": "^6.9.16"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "keywords": [
+    "ceac",
+    "visa",
+    "us-visa",
+    "status-check",
+    "playwright",
+    "captcha",
+    "monitor",
+    "notifications"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/yourname/visa-status-checker"
+  }
+}

@@ -1,0 +1,72 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  buildFeishuBody, buildTelegramBody, buildNtfyRequest, buildBarkUrl,
+  buildStatusPayload, buildFailurePayload, formatStatusText,
+} from '../src/notify.js';
+
+const payload = {
+  title: '[美签状态变更] CHINA, BEIJING / NIV',
+  text: 'Application ID: AA******EF\nStatus: Issued',
+  fields: { Status: 'Issued' },
+  changes: [{ key: 'Status', from: 'Ready', to: 'Issued' }],
+  caseMasked: 'AA******EF',
+  url: 'https://ceac.state.gov/CEACStatTracker/Status.aspx',
+  timestamp: '2026-01-01T00:00:00.000Z',
+};
+
+test('飞书请求体是 text 消息', () => {
+  const body = buildFeishuBody(payload);
+  assert.equal(body.msg_type, 'text');
+  assert.match(body.content.text, /美签状态变更/);
+  assert.match(body.content.text, /Issued/);
+});
+
+test('Telegram 请求体包含 chat_id 与正文', () => {
+  const body = buildTelegramBody(payload, '123456');
+  assert.equal(body.chat_id, '123456');
+  assert.match(body.text, /美签状态变更/);
+  assert.equal(body.disable_web_page_preview, true);
+});
+
+test('ntfy 把中文标题放进正文（HTTP header 不能放中文）', () => {
+  const req = buildNtfyRequest(payload, 'https://ntfy.sh/', 'my-topic 中文');
+  assert.equal(req.url, 'https://ntfy.sh/my-topic%20%E4%B8%AD%E6%96%87');
+  assert.ok(req.body.startsWith(payload.title));
+  for (const value of Object.values(req.headers)) {
+    assert.ok(/^[\x20-\x7e]*$/.test(value), `header 含非 ASCII：${value}`);
+  }
+});
+
+test('Bark URL 对中文做编码', () => {
+  const url = buildBarkUrl('https://api.day.app', payload);
+  assert.ok(url.startsWith('https://api.day.app/'));
+  assert.ok(url.includes('%'));
+});
+
+test('状态变更正文包含变化明细与检查时间', () => {
+  const text = formatStatusText({
+    caseMasked: 'AA******EF',
+    fields: { Status: 'Issued', 'Case Last Updated': '02-Jan-2025' },
+    changes: [{ key: 'Status', from: 'Ready', to: 'Issued' }],
+    at: '2026-01-01 10:00:00',
+  });
+  assert.match(text, /Application ID: AA\*\*\*\*\*\*EF/);
+  assert.match(text, /Status: Issued/);
+  assert.match(text, /Ready → Issued/);
+  assert.match(text, /检查时间：2026-01-01 10:00:00/);
+});
+
+test('变更/基线标题区分正确', () => {
+  const changed = buildStatusPayload({ label: 'BEIJING / NIV', caseMasked: 'AA******EF', fields: { Status: 'Issued' }, changes: [{ key: 'Status', from: 'Ready', to: 'Issued' }] });
+  const baseline = buildStatusPayload({ label: 'BEIJING / NIV', caseMasked: 'AA******EF', fields: { Status: 'Issued' }, changes: [] });
+  assert.match(changed.title, /变更/);
+  assert.match(baseline.title, /基线/);
+});
+
+test('失败通知包含原因与脱敏案号', () => {
+  const p = buildFailurePayload({ label: 'BEIJING / NIV', caseMasked: 'AA******EF', message: '验证码多次被拒' });
+  assert.match(p.title, /失败/);
+  assert.match(p.text, /验证码多次被拒/);
+  assert.match(p.text, /AA\*\*\*\*\*\*EF/);
+});

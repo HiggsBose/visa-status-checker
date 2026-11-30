@@ -1,0 +1,215 @@
+// 通知渠道：飞书 / Telegram / ntfy / 邮件 / 通用 webhook / Bark / 控制台。
+//
+// 所有 HTTP 渠道都用全局 fetch，无需额外依赖；邮件走可选依赖 nodemailer。
+import { nowLocal } from './util.js';
+
+export const CHANNEL_TYPES = ['feishu', 'telegram', 'ntfy', 'email', 'webhook', 'bark', 'console'];
+
+export function formatStatusText({ caseMasked, fields = {}, changes = [], at = nowLocal(), url = '' }) {
+  const lines = [`Application ID: ${caseMasked || '(已脱敏)'}`];
+  for (const key of ['Status', 'StatusDetails', 'Case Last Updated']) {
+    if (fields[key]) lines.push(`${key}: ${fields[key]}`);
+  }
+  if (changes.length) {
+    lines.push('', '变化：');
+    for (const c of changes) lines.push(`  ${c.key}: ${c.from} → ${c.to}`);
+  }
+  lines.push('', `检查时间：${at}`);
+  if (url) lines.push(`查询页：${url}`);
+  return lines.join('\n');
+}
+
+export function buildStatusPayload({ label, caseMasked, fields, changes, url, at }) {
+  const title = changes.length
+    ? `[美签状态变更] ${label}`
+    : `[美签状态基线] ${label}`;
+  return {
+    title,
+    text: formatStatusText({ caseMasked, fields, changes, at, url }),
+    fields: fields || {},
+    changes: changes || [],
+    caseMasked: caseMasked || '',
+    url: url || '',
+    timestamp: new Date().toISOString(),
+  };
+}
+
+export function buildFailurePayload({ label, caseMasked, message, url, at }) {
+  return {
+    title: `[美签查询失败] ${label}`,
+    text: [
+      `Application ID: ${caseMasked || '(已脱敏)'}`,
+      `失败原因：${message}`,
+      '',
+      `检查时间：${at || nowLocal()}`,
+      url ? `查询页：${url}` : '',
+    ].filter(Boolean).join('\n'),
+    fields: {},
+    changes: [],
+    caseMasked: caseMasked || '',
+    url: url || '',
+    timestamp: new Date().toISOString(),
+  };
+}
+
+// ---- 各渠道的请求体构造（纯函数，便于单测） ----
+
+export function buildFeishuBody(payload) {
+  return { msg_type: 'text', content: { text: `${payload.title}\n\n${payload.text}` } };
+}
+
+export function buildTelegramBody(payload, chatId) {
+  return { chat_id: chatId, text: `${payload.title}\n\n${payload.text}`, disable_web_page_preview: true };
+}
+
+export function buildNtfyRequest(payload, baseUrl, topic) {
+  const base = String(baseUrl || 'https://ntfy.sh').replace(/\/+$/, '');
+  return {
+    url: `${base}/${encodeURIComponent(topic)}`,
+    // 标题里可能有中文，HTTP header 不能承载非 ASCII，故标题并入正文首行
+    body: `${payload.title}\n\n${payload.text}`,
+    headers: { 'content-type': 'text/plain; charset=utf-8', Tags: 'us,visa' },
+  };
+}
+
+export function buildBarkUrl(baseUrl, payload) {
+  const base = String(baseUrl || 'https://api.day.app').replace(/\/+$/, '');
+  return `${base}/${encodeURIComponent(payload.title)}/${encodeURIComponent(payload.text)}`;
+}
+
+async function fetchWithTimeout(url, options, timeoutMs) {
+  const res = await fetch(url, { ...options, signal: AbortSignal.timeout(timeoutMs) });
+  const text = await res.text();
+  if (!res.ok) throw new Error(`HTTP ${res.status}: ${text.slice(0, 200)}`);
+  return text;
+}
+
+async function sendFeishu(ch, payload, cfg) {
+  const body = buildFeishuBody(payload);
+  const text = await fetchWithTimeout(ch.webhook, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  }, cfg.notify.timeoutMs);
+  // 飞书成功返回 {"code":0} / {"StatusCode":0}
+  try {
+    const j = JSON.parse(text);
+    if (j.code !== undefined && j.code !== 0) throw new Error(`飞书返回 code=${j.code}: ${j.msg || ''}`);
+    if (j.StatusCode !== undefined && j.StatusCode !== 0) throw new Error(`飞书返回 StatusCode=${j.StatusCode}: ${j.StatusMessage || ''}`);
+  } catch (e) {
+    if (e instanceof SyntaxError) return; // 非 JSON 但 HTTP 2xx，视为成功
+    throw e;
+  }
+}
+
+async function sendTelegram(ch, payload, cfg) {
+  const token = ch.token;
+  const body = buildTelegramBody(payload, ch.chatId);
+  const text = await fetchWithTimeout(`https://api.telegram.org/bot${token}/sendMessage`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  }, cfg.notify.timeoutMs);
+  try {
+    const j = JSON.parse(text);
+    if (j.ok === false) throw new Error(`Telegram 返回错误：${j.description || text}`);
+  } catch (e) {
+    if (e instanceof SyntaxError) return;
+    throw e;
+  }
+}
+
+async function sendNtfy(ch, payload, cfg) {
+  const req = buildNtfyRequest(payload, ch.url, ch.topic);
+  await fetchWithTimeout(req.url, { method: 'POST', headers: req.headers, body: req.body }, cfg.notify.timeoutMs);
+}
+
+async function sendBark(ch, payload, cfg) {
+  await fetchWithTimeout(buildBarkUrl(ch.url, payload), { method: 'GET' }, cfg.notify.timeoutMs);
+}
+
+async function sendWebhook(ch, payload, cfg) {
+  await fetchWithTimeout(ch.url, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(payload),
+  }, cfg.notify.timeoutMs);
+}
+
+async function sendEmail(ch, payload, cfg) {
+  let nodemailer;
+  try {
+    nodemailer = (await import('nodemailer')).default;
+  } catch {
+    throw new Error('邮件通知需要安装可选依赖：npm i nodemailer');
+  }
+  const { host, port = 465, secure = true, user, pass } = ch.smtp || {};
+  const transport = nodemailer.createTransport({
+    host,
+    port,
+    secure,
+    auth: user ? { user, pass: pass || '' } : undefined,
+  });
+  await transport.sendMail({
+    from: ch.smtp?.from || user,
+    to: ch.to,
+    subject: payload.title,
+    text: payload.text,
+  });
+}
+
+async function sendConsole(ch, payload) {
+  // 调试用：把通知正文打到 stdout
+  console.log(`\n[通知预览] ${payload.title}\n${payload.text}\n`);
+}
+
+const SENDERS = {
+  feishu: sendFeishu,
+  telegram: sendTelegram,
+  ntfy: sendNtfy,
+  bark: sendBark,
+  webhook: sendWebhook,
+  email: sendEmail,
+  console: sendConsole,
+};
+
+export async function sendViaChannel(channel, payload, cfg) {
+  const sender = SENDERS[channel.type];
+  if (!sender) throw new Error(`未知通知渠道：${channel.type}`);
+  await sender(channel, payload, cfg);
+}
+
+/** 向所有启用渠道发送通知；单渠道失败不影响其他渠道。 */
+export async function notifyAll(cfg, payload, log) {
+  const channels = (cfg.notify?.channels || []).filter((c) => c && c.enabled !== false);
+  if (!channels.length) {
+    log?.warn('未配置任何通知渠道（notify.channels），跳过通知');
+    return [];
+  }
+  const results = [];
+  for (const ch of channels) {
+    try {
+      await sendViaChannel(ch, payload, cfg);
+      results.push({ channel: ch.type, ok: true });
+      log?.info(`通知已发送：${ch.type}`);
+    } catch (e) {
+      results.push({ channel: ch.type, ok: false, error: e.message });
+      log?.warn(`通知发送失败（${ch.type}）：${e.message}`);
+    }
+  }
+  return results;
+}
+
+/** 发送一条测试通知，验证渠道配置是否正确。 */
+export async function notifyTest(cfg, log) {
+  const payload = {
+    title: '[美签查询] 测试通知',
+    text: '这是一条测试通知。如果你收到了，说明通知渠道配置正确。',
+    fields: {},
+    changes: [],
+    caseMasked: '',
+    url: '',
+    timestamp: new Date().toISOString(),
+  };
+  return notifyAll(cfg, payload, log);
+}

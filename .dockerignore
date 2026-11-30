@@ -1,0 +1,14 @@
+node_modules
+npm-cache
+.git
+.github
+out
+data
+.chrome-profile
+chrome-profile
+config.json
+.env
+*.log
+tmp
+temp
+probe-out

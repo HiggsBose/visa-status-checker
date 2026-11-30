@@ -1,0 +1,29 @@
+# 依赖
+node_modules/
+.npm-cache/
+
+# 本地配置与密钥（含个人信息，绝不能提交）
+config.json
+.env
+# 私有模型端点配置（见 dsh-headless.example.yml）
+dsh-headless.yml
+
+# 浏览器用户目录（含登录态 / Cloudflare cookie）
+.chrome-profile/
+chrome-profile/
+
+# 运行数据与产物（含案号、截图等敏感信息）
+data/
+out/
+
+# 日志与临时文件
+*.log
+*.tmp
+tmp/
+temp/
+
+# 系统 / 编辑器
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

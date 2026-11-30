@@ -1,0 +1,30 @@
+# 安装到 /etc/systemd/system/visa-status-checker.service
+#   sudo cp deploy/visa-status-checker.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now visa-status-checker
+#   journalctl -u visa-status-checker -f
+#
+# 说明：用 Xvfb 提供虚拟显示，让 Chrome 以"有头"模式运行，
+# Cloudflare 人机校验通过率显著高于纯 headless。
+[Unit]
+Description=US visa (CEAC) status monitor
+Documentation=https://github.com/yourname/visa-status-checker
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=visa
+Group=visa
+WorkingDirectory=/opt/visa-status-checker
+ExecStart=/usr/bin/xvfb-run -a --server-args="-screen 0 1440x900x24" /usr/bin/node src/cli.js --monitor
+Restart=always
+RestartSec=30
+TimeoutStopSec=20
+Environment=NODE_ENV=production
+Environment=TZ=Asia/Shanghai
+# 可选：把密钥放在单独的环境文件里
+# EnvironmentFile=-/etc/visa-status-checker.env
+
+[Install]
+WantedBy=multi-user.target

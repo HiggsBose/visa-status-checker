@@ -1,0 +1,28 @@
+# 一键在服务器上跑：docker compose up -d
+#
+# 首次使用：
+#   1) cp config.example.json config.json  # 填 caseNumber / location / passportNumber / surname
+#   2) cp .env.example .env                # 填通知渠道密钥（可选）
+#   3) docker compose up -d --build
+#   4) docker compose logs -f
+services:
+  visa-status-checker:
+    build: .
+    image: visa-status-checker:latest
+    container_name: visa-status-checker
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      - VISA_NO_SANDBOX=1
+      - VISA_DISABLE_DEV_SHM=1
+      - TZ=Asia/Shanghai
+    volumes:
+      # 配置只读挂载；修改后重启容器即可生效
+      - ./config.json:/app/config.json:ro
+      # 监控状态、运行产物、浏览器登录态
+      - ./data:/app/data
+      - ./out:/app/out
+      - ./chrome-profile:/app/.chrome-profile
+    shm_size: "1gb"
+    command: ["xvfb-run", "-a", "--server-args=-screen 0 1440x900x24", "node", "src/cli.js", "--monitor"]
