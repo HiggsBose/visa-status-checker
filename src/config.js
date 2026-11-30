@@ -88,6 +88,17 @@ export const DEFAULT_CONFIG = {
     dailyStatsFile: 'data/daily.json',
   },
 
+  // ---- 计时（Refused → Issued 天数） ----
+  tracking: {
+    enabled: true,
+    file: 'data/tracking.json',
+    reportFile: 'data/tracking-report.md',
+    // 手动配置面签日期（YYYY-MM-DD）。留空 = 以程序首次运行当天为第 1 天
+    interviewDate: '',
+    refusedStatuses: ['Refused'],
+    issuedStatuses: ['Issued'],
+  },
+
   // ---- 通知 ----
   notify: {
     timeoutMs: 15000,
@@ -121,6 +132,8 @@ export function resolveConfigPaths(cfg) {
   cfg.browser.userDataDir = fix(cfg.browser.userDataDir);
   cfg.output.dir = fix(cfg.output.dir);
   cfg.monitor.stateFile = fix(cfg.monitor.stateFile);
+  if (cfg.tracking?.file) cfg.tracking.file = fix(cfg.tracking.file);
+  if (cfg.tracking?.reportFile) cfg.tracking.reportFile = fix(cfg.tracking.reportFile);
   if (cfg.captcha?.dsh?.patchFile) cfg.captcha.dsh.patchFile = fix(cfg.captcha.dsh.patchFile);
   return cfg;
 }
@@ -192,6 +205,17 @@ export function validateConfig(cfg, source = 'config') {
   }
   if (Number(m.changeReminderMinutes) < 0) {
     problems.push('monitor.changeReminderMinutes 不能为负数');
+  }
+
+  const tracking = cfg.tracking || {};
+  if (tracking.interviewDate && !/^\d{4}-\d{2}-\d{2}$/.test(String(tracking.interviewDate))) {
+    problems.push('tracking.interviewDate 需为 YYYY-MM-DD 格式（留空则用程序首次运行当天）');
+  }
+  if (!Array.isArray(tracking.refusedStatuses) || !tracking.refusedStatuses.length) {
+    problems.push('tracking.refusedStatuses 不能为空');
+  }
+  if (!Array.isArray(tracking.issuedStatuses) || !tracking.issuedStatuses.length) {
+    problems.push('tracking.issuedStatuses 不能为空');
   }
 
   const channels = (cfg.notify?.channels || []).filter((c) => c && c.enabled !== false);

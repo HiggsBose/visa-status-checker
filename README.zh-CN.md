@@ -248,6 +248,7 @@ node src/cli.js --notify-test
 node src/cli.js --monitor                 # 一直跑
 node src/cli.js --monitor --once          # 只跑一轮（适合 cron / systemd timer）
 node src/cli.js --monitor --interval 240 --jitter 60 --max-runs 12
+node src/cli.js --report                  # 查看计时报告（距离 Issued 多少天）
 ```
 
 每轮流程：
@@ -263,6 +264,25 @@ node src/cli.js --monitor --interval 240 --jitter 60 --max-runs 12
 5. 休眠 `intervalMinutes ± jitterMinutes`。
 
 每日统计保存在 `data/daily.json`（只含日期、次数、状态分布，不含个人信息）。
+
+### 计时与报告
+
+程序会自动记录"从开始计时到 Issued"的天数：
+
+- **默认以程序第一次运行那天为第 1 天**；
+- 也可以在 `config.json` 的 `tracking.interviewDate` 填写面签日期（`YYYY-MM-DD`），则以面签日期为第 1 天（之后再补填也会自动按面签日期重新计时）；
+- 每次查询记录当天状态；**首次观察到 `Issued`** 时：
+  - 自动生成 Markdown 报告 `data/tracking-report.md`；
+  - 发送 `[美签计时]` 通知，包含 **Refused → Issued 天数** 和"从开始计时到 Issued"的天数；
+- 随时查看：`node src/cli.js --report`（加 `--json` 输出机器可读）；
+- 每日总结里会附带一行"计时：第 N 天（自 YYYY-MM-DD）"。
+
+| 字段 | 说明 |
+| --- | --- |
+| `tracking.enabled` | 是否启用计时（默认 true） |
+| `tracking.interviewDate` | 手动配置面签日期 `YYYY-MM-DD`；留空 = 以程序首次运行当天为第 1 天 |
+| `tracking.refusedStatuses` / `issuedStatuses` | 触发计时的状态文本（默认 `Refused` / `Issued`） |
+| `tracking.file` / `reportFile` | 计时数据与 Issued 报告的保存位置 |
 
 状态文件示例：
 

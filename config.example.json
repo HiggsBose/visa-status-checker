@@ -68,6 +68,15 @@
     "dailyStatsFile": "data/daily.json"
   },
 
+  "tracking": {
+    "enabled": true,
+    "file": "data/tracking.json",
+    "reportFile": "data/tracking-report.md",
+    "interviewDate": "",
+    "refusedStatuses": ["Refused"],
+    "issuedStatuses": ["Issued"]
+  },
+
   "notify": {
     "timeoutMs": 15000,
     "channels": [

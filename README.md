@@ -293,6 +293,9 @@ node src/cli.js --monitor --once
 
 # custom cadence
 node src/cli.js --monitor --interval 240 --jitter 60 --max-runs 12
+
+# check the timing report (days until Issued)
+node src/cli.js --report
 ```
 
 What happens each round:
@@ -323,6 +326,25 @@ The state file looks like:
 ```
 
 No full case number, passport number or surname is written to disk.
+
+### Timing & report
+
+The tool automatically tracks the number of days until `Issued`:
+
+- **Day 1 = the day the program first ran** (by default);
+- Or set `tracking.interviewDate` (`YYYY-MM-DD`) in `config.json` to use the interview date as day 1 (it also re-bases automatically if you add it later);
+- Each query records the day's status; the **first time `Issued` is observed**:
+  - a Markdown report is generated at `data/tracking-report.md`;
+  - a `[美签计时]` notification is sent with **Refused → Issued days** and days from the start;
+- Check anytime: `node src/cli.js --report` (`--json` for machine-readable output);
+- The daily summary includes a "timing: day N" line.
+
+| Field | Description |
+| --- | --- |
+| `tracking.enabled` | Enable timing (default true) |
+| `tracking.interviewDate` | Manual interview date `YYYY-MM-DD`; empty = first run day is day 1 |
+| `tracking.refusedStatuses` / `issuedStatuses` | Status texts that start/finish timing (default `Refused` / `Issued`) |
+| `tracking.file` / `reportFile` | Where to store timing data and the Issued report |
 
 ---
 

@@ -4,6 +4,7 @@ import {
   buildFeishuBody, buildTelegramBody, buildNtfyRequest, buildBarkUrl,
   buildStatusPayload, buildFailurePayload, formatStatusText, buildLarkCliArgs,
   buildDailySummaryPayload,
+  buildTimingPayload,
 } from '../src/notify.js';
 
 const payload = {
@@ -90,6 +91,20 @@ test('每日总结：无数据时给出明确提示', () => {
   const p = buildDailySummaryPayload({ label: 'BEIJING / NIV', stats: { date: '2026-11-30', runs: 0, statusCounts: {} } });
   assert.match(p.text, /今日查询：0 次/);
   assert.match(p.text, /未获取到状态/);
+});
+
+test('计时通知标题包含 Refused→Issued 天数且脱敏案号', () => {
+  const report = {
+    text: '开始计时：2026-09-15（面签日期（手动配置））',
+    status: 'Issued',
+    daysFromStartToIssued: 21,
+    daysFromRefusedToIssued: 21,
+    currentDay: 21,
+  };
+  const p = buildTimingPayload({ label: 'BEIJING / NIV', report, caseMasked: 'AA******01' });
+  assert.match(p.title, /Refused→Issued 21 天/);
+  assert.equal(p.caseMasked, 'AA******01');
+  assert.match(p.text, /面签日期/);
 });
 
 test('失败通知包含原因与脱敏案号', () => {

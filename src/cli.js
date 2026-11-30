@@ -8,6 +8,7 @@ import { runQuery } from './query.js';
 import { runMonitor } from './monitor.js';
 import { notifyTest, notifyAll, buildDailySummaryPayload } from './notify.js';
 import { loadDailyStats } from './state.js';
+import { loadTracking, buildTimingReport } from './tracking.js';
 import { formatFields } from './parse.js';
 import { CEAC_URL } from './ceac.js';
 
@@ -45,6 +46,7 @@ const HELP = `
   --jitter <分钟>        监控间隔随机抖动
   --notify-test          发送测试通知
   --daily-summary-now    立即发送一次今日总结（调试/补发用）
+  --report               查看计时报告（距离 Issued 多少天）
   --init                 生成配置模板
   -h, --help             显示帮助
   -v, --version          显示版本
@@ -63,7 +65,7 @@ function parseArgs(argv) {
   ]);
   const boolFlags = new Set([
     'headless', 'headed', 'manual', 'dry-run', 'keep-open', 'json',
-    'init', 'help', 'version', 'monitor', 'once', 'notify-test', 'daily-summary-now', 'verbose',
+    'init', 'help', 'version', 'monitor', 'once', 'notify-test', 'daily-summary-now', 'report', 'verbose',
   ]);
   for (let i = 0; i < argv.length; i++) {
     const raw = argv[i];
@@ -187,6 +189,27 @@ async function main() {
       log.info(`发送今日总结：${stats.date}，共 ${stats.runs} 次查询`);
       const results = await notifyAll(cfg, buildDailySummaryPayload({ label, stats }), log);
       process.exitCode = results.some((r) => !r.ok) ? 1 : 0;
+      return;
+    }
+
+    if (args.report) {
+      const cfg = loadConfig({ configPath: args.config, overrides: buildOverrides(args) });
+      const tz = cfg.monitor.timeZone || 'Asia/Shanghai';
+      const label = `${cfg.location || String(cfg.visaType).toUpperCase()} / ${String(cfg.visaType).toUpperCase()}`;
+      const tracking = loadTracking(cfg.tracking.file);
+      if (!tracking) {
+        log.warn('还没有计时数据：先运行一次监控（node src/cli.js --monitor）即可开始计时');
+        process.exitCode = 1;
+        return;
+      }
+      const report = buildTimingReport(tracking, { label, now: new Date(), tz });
+      if (args.json) {
+        console.log(JSON.stringify(report, null, 2));
+      } else {
+        console.log(`\n${report.text}\n`);
+        log.info(`计时数据：${cfg.tracking.file}；报告文件：${cfg.tracking.reportFile}`);
+      }
+      process.exitCode = 0;
       return;
     }
 

@@ -6,7 +6,11 @@ import {
   caseKey, loadState, saveState, computeStatusChange, pickStatusFields,
   loadDailyStats, recordDailyRun, saveDailyStats, nextDailyAt,
 } from './state.js';
-import { notifyAll, buildStatusPayload, buildFailurePayload, buildDailySummaryPayload } from './notify.js';
+import { notifyAll, buildStatusPayload, buildFailurePayload, buildDailySummaryPayload, buildTimingPayload } from './notify.js';
+import {
+  loadTracking, saveTracking, initTracking, recordObservation, detectMilestones,
+  buildTimingReport, saveReport, formatTimingLine, dateOnly,
+} from './tracking.js';
 import { maskCaseNumber, nowLocal, rand, ensureDir } from './util.js';
 import { CEAC_URL } from './ceac.js';
 
@@ -119,15 +123,43 @@ export async function runMonitor(cfg, { log, runOnce = false, maxRuns } = {}) {
   let stoppedBySignal = false;
   let state = loadState(cfg.monitor.stateFile);
   let dailyTimer = null;
+  const trackingFile = cfg.tracking?.file;
+  let tracking = cfg.tracking?.enabled ? loadTracking(trackingFile) : null;
 
   try {
     log.section(`监控启动：${label}，每 ${cfg.monitor.intervalMinutes}±${cfg.monitor.jitterMinutes} 分钟查询一次（Ctrl+C 停止）`);
+
+    // 计时初始化：默认程序首次运行当天为第 1 天；配置了面签日期则以面签日期为准
+    if (cfg.tracking?.enabled) {
+      if (!tracking) {
+        tracking = initTracking({ interviewDate: cfg.tracking.interviewDate, today: dateOnly(new Date(), tz) });
+        saveTracking(trackingFile, tracking);
+        const src = tracking.startSource === 'interview' ? `面签日期 ${tracking.interviewDate}` : '程序首次运行当天';
+        log.info(`计时开始：第 1 天 = ${tracking.startDate}（${src}）`);
+      } else if (cfg.tracking.interviewDate && tracking.startSource !== 'interview') {
+        // 用户后来补填了面签日期：以面签日期为准重新计时
+        tracking = {
+          ...tracking,
+          startDate: cfg.tracking.interviewDate,
+          startSource: 'interview',
+          interviewDate: cfg.tracking.interviewDate,
+        };
+        saveTracking(trackingFile, tracking);
+        log.info(`已按配置更新面签日期：第 1 天 = ${tracking.startDate}`);
+      } else {
+        const src = tracking.startSource === 'interview' ? `面签日期 ${tracking.interviewDate}` : '程序首次运行当天';
+        log.info(`计时继续：第 1 天 = ${tracking.startDate}（${src}），当前状态 ${tracking.lastStatus || '未知'}`);
+      }
+    }
 
     if (!runOnce) {
       dailyTimer = scheduleDailySummary(cfg, log, async () => {
         const stats = loadDailyStats(cfg.monitor.dailyStatsFile, tz);
         log.info(`发送每日总结：${stats.date}，共 ${stats.runs} 次查询`);
-        await notifyAll(cfg, buildDailySummaryPayload({ label, stats }), log);
+        const payload = buildDailySummaryPayload({ label, stats });
+        const line = formatTimingLine(loadTracking(trackingFile), { tz });
+        if (line) payload.text += `\n${line}`;
+        await notifyAll(cfg, payload, log);
       });
     }
 
@@ -176,16 +208,38 @@ export async function runMonitor(cfg, { log, runOnce = false, maxRuns } = {}) {
           const diff = change.changes.map((c) => `${c.key}: ${c.from} → ${c.to}`).join('；');
           log.info(`状态发生变化：${diff}`);
           await notifyAll(cfg, buildStatusPayload({ kind: 'changed', label, caseMasked, fields: nextFields, changes: change.changes, url: CEAC_URL }), log);
-
-          // 变更后隔一段时间再提醒一次，避免漏看
-          if (reminderMinutes > 0) {
-            log.info(`将在 ${reminderMinutes} 分钟后再次发送提醒`);
-            const reason = await interruptibleSleep(reminderMinutes * 60 * 1000, log);
-            if (reason === 'signal') { stoppedBySignal = true; break; }
-            await notifyAll(cfg, buildStatusPayload({ kind: 'reminder', label, caseMasked, fields: nextFields, changes: change.changes, url: CEAC_URL }), log);
-          }
         } else {
           log.info('状态无变化，不发送通知');
+        }
+
+        // 计时：记录当天状态；首次观察到 Issued 时生成报告并通知
+        let timingPayload = null;
+        if (cfg.tracking?.enabled) {
+          const today = dateOnly(new Date(), tz);
+          let t = loadTracking(trackingFile) || initTracking({ interviewDate: cfg.tracking.interviewDate, today });
+          const wasIssued = Boolean(t.issuedAt);
+          t = recordObservation(t, { status: nextFields['Status'], date: today });
+          t = detectMilestones(t, cfg.tracking);
+          saveTracking(trackingFile, t);
+          tracking = t;
+          if (!wasIssued && t.issuedAt) {
+            const report = buildTimingReport(t, { label, now: new Date(), tz });
+            saveReport(cfg.tracking.reportFile, report);
+            log.info(`首次观察到 Issued，计时报告已生成：${cfg.tracking.reportFile}`);
+            log.info(report.text);
+            timingPayload = buildTimingPayload({ label, report, caseMasked });
+          }
+        }
+        if (timingPayload) {
+          await notifyAll(cfg, timingPayload, log);
+        }
+
+        // 变更后隔一段时间再提醒一次，避免漏看
+        if (change.kind === 'changed' && reminderMinutes > 0) {
+          log.info(`将在 ${reminderMinutes} 分钟后再次发送提醒`);
+          const reason = await interruptibleSleep(reminderMinutes * 60 * 1000, log);
+          if (reason === 'signal') { stoppedBySignal = true; break; }
+          await notifyAll(cfg, buildStatusPayload({ kind: 'reminder', label, caseMasked, fields: nextFields, changes: change.changes, url: CEAC_URL }), log);
         }
 
         state = {

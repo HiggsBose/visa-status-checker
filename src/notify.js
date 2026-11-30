@@ -75,6 +75,23 @@ export function buildDailySummaryPayload({ label, stats, at = nowLocal() }) {
   };
 }
 
+/** 计时里程碑（首次 Issued）通知。 */
+export function buildTimingPayload({ label, report, caseMasked = '' }) {
+  const days = report.daysFromStartToIssued ?? report.currentDay;
+  const title = `[美签计时] ${label}：${report.daysFromRefusedToIssued !== null
+    ? `Refused→Issued ${report.daysFromRefusedToIssued} 天`
+    : `已 Issued（第 ${days} 天）`}`;
+  return {
+    title,
+    text: report.text,
+    fields: { Status: report.status },
+    changes: [],
+    caseMasked,
+    url: '',
+    timestamp: new Date().toISOString(),
+  };
+}
+
 export function buildFailurePayload({ label, caseMasked, message, url, at }) {
   return {
     title: `[美签查询失败] ${label}`,
