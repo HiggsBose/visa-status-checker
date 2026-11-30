@@ -75,3 +75,90 @@ export function nextState({ previous, caseKey: key, caseMasked, visaType, locati
     lastNotifiedAt: previous?.lastNotifiedAt || null,
   };
 }
+
+// ---- 时区与每日统计 ----
+
+/** 按指定时区拆出年月日时分秒（不引入第三方依赖）。 */
+export function zonedParts(date, tz = 'Asia/Shanghai') {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
+  }).formatToParts(date);
+  const get = (type) => Number(parts.find((p) => p.type === type)?.value);
+  return {
+    year: get('year'), month: get('month'), day: get('day'),
+    hour: get('hour'), minute: get('minute'), second: get('second'),
+  };
+}
+
+/** 指定时区下的日期键 YYYY-MM-DD。 */
+export function dateKeyInTz(date = new Date(), tz = 'Asia/Shanghai') {
+  const p = zonedParts(date, tz);
+  return `${p.year}-${String(p.month).padStart(2, '0')}-${String(p.day).padStart(2, '0')}`;
+}
+
+/**
+ * 下一个每日固定时刻（按时区计算）。
+ * 对固定偏移时区（如 Asia/Shanghai）精确；有 DST 的时区在切换日可能有 1 小时误差。
+ */
+export function nextDailyAt(now, hhmm = '22:00', tz = 'Asia/Shanghai') {
+  const [hour, minute] = String(hhmm).split(':').map(Number);
+  const p = zonedParts(now, tz);
+  const wallNow = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);
+  const offset = wallNow - now.getTime(); // 时区偏移（东八区为 +8h）
+  const targetWall = Date.UTC(p.year, p.month - 1, p.day, hour, minute, 0);
+  let target = targetWall - offset;
+  if (target <= now.getTime()) target += 24 * 3600 * 1000;
+  return new Date(target);
+}
+
+export function loadJsonFile(file) {
+  try {
+    if (!fs.existsSync(file)) return null;
+    return JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
+  } catch {
+    return null;
+  }
+}
+
+export function saveJsonFile(file, value) {
+  ensureDir(path.dirname(file));
+  const tmp = `${file}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(value, null, 2), 'utf8');
+  fs.renameSync(tmp, file);
+}
+
+export function createDailyStats(dateKey) {
+  return { date: dateKey, runs: 0, failures: 0, statusCounts: {}, lastStatus: '', firstAt: null, lastAt: null };
+}
+
+/** 读取当日统计；跨天或文件不存在时返回空统计。 */
+export function loadDailyStats(file, tz = 'Asia/Shanghai', now = new Date()) {
+  const key = dateKeyInTz(now, tz);
+  const raw = loadJsonFile(file);
+  if (raw && raw.date === key) {
+    return { ...createDailyStats(key), ...raw, statusCounts: { ...(raw.statusCounts || {}) } };
+  }
+  return createDailyStats(key);
+}
+
+/** 记录一次查询（成功记录状态分布，失败计入 failures）。 */
+export function recordDailyRun(stats, { type, fields }) {
+  const next = { ...stats, statusCounts: { ...(stats.statusCounts || {}) } };
+  next.runs += 1;
+  const nowIso = new Date().toISOString();
+  next.firstAt = next.firstAt || nowIso;
+  next.lastAt = nowIso;
+  if (type === 'result') {
+    const status = normalizeFieldValue(fields?.Status) || '(未知)';
+    next.statusCounts[status] = (next.statusCounts[status] || 0) + 1;
+    next.lastStatus = status;
+  } else {
+    next.failures = (next.failures || 0) + 1;
+  }
+  return next;
+}
+
+export function saveDailyStats(file, stats) {
+  saveJsonFile(file, stats);
+}

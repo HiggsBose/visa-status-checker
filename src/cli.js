@@ -6,7 +6,8 @@ import { loadConfig, ROOT } from './config.js';
 import { Logger, ensureDir } from './util.js';
 import { runQuery } from './query.js';
 import { runMonitor } from './monitor.js';
-import { notifyTest } from './notify.js';
+import { notifyTest, notifyAll, buildDailySummaryPayload } from './notify.js';
+import { loadDailyStats } from './state.js';
 import { formatFields } from './parse.js';
 import { CEAC_URL } from './ceac.js';
 
@@ -43,6 +44,7 @@ const HELP = `
   --interval <分钟>      监控基础间隔
   --jitter <分钟>        监控间隔随机抖动
   --notify-test          发送测试通知
+  --daily-summary-now    立即发送一次今日总结（调试/补发用）
   --init                 生成配置模板
   -h, --help             显示帮助
   -v, --version          显示版本
@@ -61,7 +63,7 @@ function parseArgs(argv) {
   ]);
   const boolFlags = new Set([
     'headless', 'headed', 'manual', 'dry-run', 'keep-open', 'json',
-    'init', 'help', 'version', 'monitor', 'once', 'notify-test', 'verbose',
+    'init', 'help', 'version', 'monitor', 'once', 'notify-test', 'daily-summary-now', 'verbose',
   ]);
   for (let i = 0; i < argv.length; i++) {
     const raw = argv[i];
@@ -175,6 +177,16 @@ async function main() {
       const failed = results.filter((r) => !r.ok).length;
       if (!results.length) log.warn('没有启用任何通知渠道');
       process.exitCode = failed ? 1 : 0;
+      return;
+    }
+
+    if (args['daily-summary-now']) {
+      const cfg = loadConfig({ configPath: args.config, overrides: buildOverrides(args) });
+      const stats = loadDailyStats(cfg.monitor.dailyStatsFile, cfg.monitor.timeZone);
+      const label = `${cfg.location || String(cfg.visaType).toUpperCase()} / ${String(cfg.visaType).toUpperCase()}`;
+      log.info(`发送今日总结：${stats.date}，共 ${stats.runs} 次查询`);
+      const results = await notifyAll(cfg, buildDailySummaryPayload({ label, stats }), log);
+      process.exitCode = results.some((r) => !r.ok) ? 1 : 0;
       return;
     }
 

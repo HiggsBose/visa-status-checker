@@ -1,8 +1,10 @@
-// 跨平台浏览器启动：Windows / macOS / Linux / Docker。
+// 跨平台浏览器启动：Windows / macOS / Linux / Docker / Windows 隐藏桌面。
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { spawn } from 'node:child_process';
 import { chromium } from 'playwright-core';
-import { ensureDir } from './util.js';
+import { ensureDir, sleep } from './util.js';
 
 const MAC_CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 
@@ -49,15 +51,19 @@ export function buildLaunchOptions(cfg, { platform = process.platform, env = pro
     '--disable-blink-features=AutomationControlled',
     '--no-first-run',
     '--no-default-browser-check',
+    `--window-size=${cfg.browser.viewportWidth},${cfg.browser.viewportHeight}`,
   ];
   if (headless) args.push(`--window-size=${cfg.browser.viewportWidth},${cfg.browser.viewportHeight}`);
-  else args.push('--start-maximized');
 
   if (cfg.browser.noSandbox || env.VISA_NO_SANDBOX === '1') {
     args.push('--no-sandbox', '--disable-setuid-sandbox');
   }
   if (platform === 'linux' && (cfg.browser.disableDevShm || env.VISA_DISABLE_DEV_SHM === '1')) {
     args.push('--disable-dev-shm-usage');
+  }
+  // 自定义启动参数（例如把窗口移到屏幕外：--window-position=-2400,-1400）
+  for (const extra of cfg.browser.extraArgs || []) {
+    if (extra) args.push(String(extra));
   }
 
   const options = {
@@ -96,9 +102,100 @@ export function friendlyLaunchError(error, cfg) {
   return msg;
 }
 
+const HIDDEN_LAUNCHER = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)), '..', 'scripts', 'hidden-desktop-launch.ps1',
+);
+
+async function cdpVersion(port) {
+  try {
+    const res = await fetch(`http://127.0.0.1:${port}/json/version`, { signal: AbortSignal.timeout(2000) });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
+  }
+}
+
+async function tryConnectCdp(port) {
+  try {
+    return await chromium.connectOverCDP(`http://127.0.0.1:${port}`, { timeout: 5000 });
+  } catch {
+    return null;
+  }
+}
+
+/** 启动隐藏桌面上的 Chrome（Windows），并通过 CDP 连接。 */
+async function launchHiddenDesktop(cfg, log) {
+  if (process.platform !== 'win32') throw new Error('browser.hiddenDesktop 仅支持 Windows');
+  const exe = cfg.browser.executablePath || detectChromeExecutable();
+  if (!exe) throw new Error('browser.hiddenDesktop 需要本机安装 Chrome（或配置 browser.executablePath）');
+  const port = Number(cfg.browser.hiddenDesktopPort) || 19222;
+
+  // 端口上已有可复用的 Chrome（例如上次异常退出）时直接复用
+  if (await cdpVersion(port)) {
+    const browser = await tryConnectCdp(port);
+    if (browser) {
+      const context = browser.contexts()[0];
+      const page = context.pages()[0] || (await context.newPage());
+      context.setDefaultTimeout(cfg.browser.timeoutMs);
+      log.info(`复用已运行的隐藏桌面 Chrome（端口 ${port}）`);
+      return { context, page, chromePid: null, hiddenDesktop: true };
+    }
+  }
+
+  const child = spawn('powershell', [
+    '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', HIDDEN_LAUNCHER,
+    '-ChromePath', exe,
+    '-UserDataDir', cfg.browser.userDataDir,
+    '-Port', String(port),
+    '-Url', 'about:blank',
+  ], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+
+  let stdout = '';
+  let stderr = '';
+  const closed = new Promise((resolve) => child.on('close', resolve));
+  child.stdout.on('data', (d) => { stdout += d.toString('utf8'); });
+  child.stderr.on('data', (d) => { stderr += d.toString('utf8'); });
+
+  const started = Date.now();
+  let info = null;
+  while (Date.now() - started < 30000) {
+    const line = stdout.split(/\r?\n/).find((l) => l.trim().startsWith('{'));
+    if (line) {
+      try { info = JSON.parse(line.trim()); } catch { /* 继续等 */ }
+      if (info) break;
+    }
+    await sleep(200);
+  }
+  if (!info) {
+    throw new Error(`隐藏桌面启动失败：${(stderr || stdout).slice(-400) || '无输出'}`);
+  }
+
+  // 等 CDP 就绪
+  let version = null;
+  for (let i = 0; i < 60; i++) {
+    version = await cdpVersion(port);
+    if (version) break;
+    await sleep(500);
+  }
+  if (!version) {
+    throw new Error(`隐藏桌面 Chrome 的调试端口 ${port} 未就绪`);
+  }
+
+  const browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`);
+  const context = browser.contexts()[0];
+  const page = context.pages()[0] || (await context.newPage());
+  context.setDefaultTimeout(cfg.browser.timeoutMs);
+  log.info(`浏览器已启动（隐藏桌面，pid=${info.pid}，端口 ${port}）`);
+  return { context, page, chromePid: info.pid, hiddenDesktop: true };
+}
+
 /** 启动带持久化用户目录的浏览器（Cloudflare cookie 会留存，二次运行免校验）。 */
 export async function launchBrowser(cfg, log) {
   ensureDir(cfg.browser.userDataDir);
+  if (cfg.browser.hiddenDesktop) {
+    return launchHiddenDesktop(cfg, log);
+  }
   const options = buildLaunchOptions(cfg);
   let context;
   try {
@@ -110,13 +207,19 @@ export async function launchBrowser(cfg, log) {
   const page = context.pages()[0] || (await context.newPage());
   const how = options.executablePath ? `executablePath=${options.executablePath}` : `channel=${options.channel}`;
   log.info(`浏览器已启动（${how}，headless=${!!cfg.browser.headless}）`);
-  return { context, page };
+  return { context, page, chromePid: null, hiddenDesktop: false };
 }
 
-export async function closeBrowser(context, cfg, log) {
+export async function closeBrowser(handle, cfg, log) {
   if (cfg.browser.keepOpen) {
     log.info('已保留浏览器窗口（--keep-open）');
     return;
   }
-  await context.close().catch(() => {});
+  const { context, chromePid } = handle || {};
+  if (chromePid) {
+    try {
+      spawn('taskkill', ['/pid', String(chromePid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
+    } catch { /* 忽略 */ }
+  }
+  await context?.close().catch(() => {});
 }

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   buildFeishuBody, buildTelegramBody, buildNtfyRequest, buildBarkUrl,
   buildStatusPayload, buildFailurePayload, formatStatusText, buildLarkCliArgs,
+  buildDailySummaryPayload,
 } from '../src/notify.js';
 
 const payload = {
@@ -58,10 +59,37 @@ test('状态变更正文包含变化明细与检查时间', () => {
 });
 
 test('变更/基线标题区分正确', () => {
-  const changed = buildStatusPayload({ label: 'BEIJING / NIV', caseMasked: 'AA******EF', fields: { Status: 'Issued' }, changes: [{ key: 'Status', from: 'Ready', to: 'Issued' }] });
-  const baseline = buildStatusPayload({ label: 'BEIJING / NIV', caseMasked: 'AA******EF', fields: { Status: 'Issued' }, changes: [] });
+  const changed = buildStatusPayload({ kind: 'changed', label: 'BEIJING / NIV', caseMasked: 'AA******EF', fields: { Status: 'Issued' }, changes: [{ key: 'Status', from: 'Ready', to: 'Issued' }] });
+  const baseline = buildStatusPayload({ kind: 'baseline', label: 'BEIJING / NIV', caseMasked: 'AA******EF', fields: { Status: 'Issued' }, changes: [] });
   assert.match(changed.title, /变更/);
   assert.match(baseline.title, /基线/);
+});
+
+test('状态通知标题按 kind 区分（初始/变更/提醒）', () => {
+  const base = { label: 'BEIJING / NIV', caseMasked: 'AA******EF', fields: { Status: 'Issued' } };
+  assert.match(buildStatusPayload({ ...base, kind: 'initial' }).title, /初始状态/);
+  assert.match(buildStatusPayload({ ...base, kind: 'changed', changes: [{ key: 'Status', from: 'Ready', to: 'Issued' }] }).title, /变更/);
+  assert.match(buildStatusPayload({ ...base, kind: 'reminder', changes: [] }).title, /提醒/);
+});
+
+test('每日总结正文包含查询次数与状态分布', () => {
+  const stats = {
+    date: '2026-11-30', runs: 6, failures: 1,
+    statusCounts: { Issued: 4, Ready: 2 }, lastStatus: 'Issued',
+    firstAt: '2026-11-30T01:00:00.000Z', lastAt: '2026-11-30T13:00:00.000Z',
+  };
+  const p = buildDailySummaryPayload({ label: 'BEIJING / NIV', stats, at: '2026-11-30 22:00:00' });
+  assert.match(p.title, /每日总结/);
+  assert.match(p.text, /今日查询：6 次（失败 1 次）/);
+  assert.match(p.text, /Issued × 4/);
+  assert.match(p.text, /Ready × 2/);
+  assert.match(p.text, /最后一次状态：Issued/);
+});
+
+test('每日总结：无数据时给出明确提示', () => {
+  const p = buildDailySummaryPayload({ label: 'BEIJING / NIV', stats: { date: '2026-11-30', runs: 0, statusCounts: {} } });
+  assert.match(p.text, /今日查询：0 次/);
+  assert.match(p.text, /未获取到状态/);
 });
 
 test('失败通知包含原因与脱敏案号', () => {

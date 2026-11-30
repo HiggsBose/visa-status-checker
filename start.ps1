@@ -1,4 +1,4 @@
-# Windows 一键启动：powershell -ExecutionPolicy Bypass -File start.ps1
+﻿# Windows 一键启动：powershell -ExecutionPolicy Bypass -File start.ps1
 #   .\start.ps1            查询一次
 #   .\start.ps1 --monitor  定时监控
 $ErrorActionPreference = 'Stop'

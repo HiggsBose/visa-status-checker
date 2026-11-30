@@ -26,6 +26,12 @@ export const DEFAULT_CONFIG = {
     keepOpen: false,
     noSandbox: false,       // Docker/root 环境设为 true（或 VISA_NO_SANDBOX=1）
     disableDevShm: false,   // Docker 内建议 true（或 VISA_DISABLE_DEV_SHM=1）
+    // 追加的 Chrome 启动参数，例如把窗口移到屏幕外实现"无感"后台运行：
+    // ["--window-position=-2400,-1400"]
+    extraArgs: [],
+    // 仅 Windows：在隐藏桌面上运行有头 Chrome（窗口不显示，但仍是真实有头浏览器）
+    hiddenDesktop: false,
+    hiddenDesktopPort: 19222,
   },
 
   // ---- 验证码识别 ----
@@ -63,21 +69,25 @@ export const DEFAULT_CONFIG = {
 
   // ---- 定时监控 ----
   monitor: {
-    intervalMinutes: 240,        // 基础间隔（分钟）
-    jitterMinutes: 60,           // 随机抖动 ±（分钟）
-    minIntervalMinutes: 60,      // 下限，避免对站点造成压力
+    intervalMinutes: 60,         // 基础间隔（分钟）
+    jitterMinutes: 5,            // 随机抖动 ±（分钟）
+    minIntervalMinutes: 30,      // 下限，避免对站点造成压力
     maxRuns: 0,                  // 0 = 一直运行
-    notifyOnFirstRun: false,     // 首次建立基线时是否通知
+    notifyOnFirstRun: true,      // 第一次查询发送完整状态
     notifyOnFailure: false,      // 连续失败是否通知
     failureNotifyEvery: 3,       // 连续失败 N 次后通知一次
+    changeReminderMinutes: 5,    // 变更通知后，隔多久再提醒一次（0 = 不提醒）
+    dailySummaryTime: '22:00',   // 每天发送总结的时间（时区见 timeZone）
+    timeZone: 'Asia/Shanghai',
     statusFields: ['Status', 'StatusDetails', 'Case Last Updated'],
     stateFile: 'data/state.json',
+    dailyStatsFile: 'data/daily.json',
   },
 
   // ---- 通知 ----
   notify: {
     timeoutMs: 15000,
-    // channels: [{ type, enabled, ... }]，支持 feishu / telegram / ntfy / email / webhook / bark / console
+    // channels: [{ type, enabled, ... }]，支持 feishu / lark-cli / telegram / ntfy / email / webhook / bark / console
     channels: [],
   },
 
@@ -86,6 +96,7 @@ export const DEFAULT_CONFIG = {
     dir: 'out',
     screenshots: true,
     saveHtml: true,
+    retentionDays: 7,            // 自动清理 N 天前的运行目录（0 = 不清理）
   },
 };
 
@@ -169,6 +180,14 @@ export function validateConfig(cfg, source = 'config') {
   }
   if (m.jitterMinutes >= m.intervalMinutes) {
     warnings.push('monitor.jitterMinutes 过大，实际间隔可能接近 0，已自动收敛到 minIntervalMinutes');
+  }
+  const summaryTime = String(m.dailySummaryTime || '');
+  const stm = summaryTime.match(/^(\d{1,2}):(\d{2})$/);
+  if (!stm || Number(stm[1]) > 23 || Number(stm[2]) > 59) {
+    problems.push('monitor.dailySummaryTime 需为 HH:MM 格式（如 "22:00"）');
+  }
+  if (Number(m.changeReminderMinutes) < 0) {
+    problems.push('monitor.changeReminderMinutes 不能为负数');
   }
 
   const channels = (cfg.notify?.channels || []).filter((c) => c && c.enabled !== false);

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   caseKey, normalizeFieldValue, pickStatusFields, computeStatusChange,
+  zonedParts, dateKeyInTz, nextDailyAt, createDailyStats, recordDailyRun,
 } from '../src/state.js';
 
 test('caseKey 稳定且不包含原始案号', () => {
@@ -66,4 +67,39 @@ test('新增字段（旧状态为空）视为变化', () => {
   });
   assert.equal(change.kind, 'changed');
   assert.deepEqual(change.changes[0], { key: 'Case Last Updated', from: '(空)', to: '02-Jan-2025' });
+});
+
+test('dateKeyInTz 按上海时区取日期', () => {
+  assert.equal(dateKeyInTz(new Date('2026-11-30T15:30:00Z'), 'Asia/Shanghai'), '2026-11-30');
+  assert.equal(dateKeyInTz(new Date('2026-11-30T16:30:00Z'), 'Asia/Shanghai'), '2026-12-01');
+});
+
+test('zonedParts 返回指定时区的时分', () => {
+  const p = zonedParts(new Date('2026-11-30T11:00:00Z'), 'Asia/Shanghai');
+  assert.equal(p.year, 2026);
+  assert.equal(p.hour, 19);
+});
+
+test('nextDailyAt：未到点返回今天，已过点返回明天', () => {
+  const tz = 'Asia/Shanghai';
+  // 上海 18:00 → 当天 22:00
+  const before = nextDailyAt(new Date('2026-11-30T10:00:00Z'), '22:00', tz);
+  assert.equal(before.toISOString(), '2026-11-30T14:00:00.000Z');
+  // 上海 23:00 → 次日 22:00
+  const after = nextDailyAt(new Date('2026-11-30T15:00:00Z'), '22:00', tz);
+  assert.equal(after.toISOString(), '2026-12-01T14:00:00.000Z');
+});
+
+test('recordDailyRun 统计成功与失败', () => {
+  let stats = createDailyStats('2026-11-30');
+  stats = recordDailyRun(stats, { type: 'result', fields: { Status: 'Issued' } });
+  stats = recordDailyRun(stats, { type: 'result', fields: { Status: 'Issued' } });
+  stats = recordDailyRun(stats, { type: 'result', fields: { Status: 'Ready' } });
+  stats = recordDailyRun(stats, { type: 'not-found', fields: {} });
+  assert.equal(stats.runs, 4);
+  assert.equal(stats.failures, 1);
+  assert.deepEqual(stats.statusCounts, { Issued: 2, Ready: 1 });
+  assert.equal(stats.lastStatus, 'Ready');
+  assert.ok(stats.firstAt);
+  assert.ok(stats.lastAt);
 });

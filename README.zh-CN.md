@@ -70,6 +70,14 @@ cd visa-status-checker
 .\start.cmd --monitor      # 一直运行，有变化时通知
 ```
 
+> 想让它开机/登录后自动常驻，用计划任务（日志在 `out\console.log`）：
+>
+> ```powershell
+> powershell -ExecutionPolicy Bypass -File scripts\windows-task.ps1
+> ```
+>
+> 取消：`Unregister-ScheduledTask -TaskName VisaStatusChecker -Confirm:$false`
+
 ### Linux / macOS
 
 ```bash
@@ -133,6 +141,8 @@ IV 若在 2022-01-01 前完成 DS-160，按页面提示护照号与姓氏填 `NA
 | `userDataDir` | 持久化 profile 目录（默认 `.chrome-profile`） |
 | `noSandbox` | Docker/root 环境设 `true`（或 `VISA_NO_SANDBOX=1`） |
 | `disableDevShm` | Docker 内设 `true`（或 `VISA_DISABLE_DEV_SHM=1`） |
+| `hiddenDesktop` | **仅 Windows**：在隐藏桌面上运行有头 Chrome——窗口不显示，但仍是真实有头浏览器（不需要虚拟显示器驱动） |
+| `hiddenDesktopPort` | 隐藏桌面模式的 CDP 调试端口（默认 19222） |
 
 ### 验证码
 
@@ -149,13 +159,15 @@ IV 若在 2022-01-01 前完成 DS-160，按页面提示护照号与姓氏填 `NA
 
 | 字段 | 说明 |
 | --- | --- |
-| `intervalMinutes` / `jitterMinutes` | 基础间隔 ± 随机抖动（默认 240 ± 60） |
-| `minIntervalMinutes` | 硬下限（默认 60），**不建议调更低** |
+| `intervalMinutes` / `jitterMinutes` | 基础间隔 ± 随机抖动（默认 60 ± 5） |
+| `minIntervalMinutes` | 硬下限（默认 30），**不建议调更低** |
 | `maxRuns` | `0` = 永久运行 |
-| `notifyOnFirstRun` | 首次建立基线时是否通知 |
-| `notifyOnFailure` / `failureNotifyEvery` | 连续失败 N 次后通知 |
+| `notifyOnFirstRun` | 第一次查询是否发送完整状态（默认 true） |
+| `notifyOnFailure` / `failureNotifyEvery` | 连续失败 N 次后通知（默认关闭） |
+| `changeReminderMinutes` | 状态变更后多少分钟再提醒一次（默认 5，0 = 关闭） |
+| `dailySummaryTime` / `timeZone` | 每日总结时间与时区（默认 22:00 / Asia/Shanghai） |
 | `statusFields` | 参与比对的字段 |
-| `stateFile` | 状态文件位置 |
+| `stateFile` / `dailyStatsFile` | 状态文件与每日统计文件位置 |
 
 ### 通知渠道
 
@@ -241,8 +253,14 @@ node src/cli.js --monitor --interval 240 --jitter 60 --max-runs 12
 1. 执行一次完整查询（每次都是新验证码）。
 2. 解析 `Status`、`StatusDetails`、`Case Last Updated`。
 3. 与 `data/state.json` 比对。
-4. 有变化（或首次 `notifyOnFirstRun`）时发送包含差异的通知。
+4. 通知规则：
+   - **第一次查询**：发送完整状态（`[美签初始状态]`）；
+   - **状态无变化**：不发送；
+   - **状态有变化**：立即发送最新状态（`[美签状态变更]`），并在 `changeReminderMinutes`（默认 5）分钟后再发一次提醒（`[美签状态提醒]`），避免漏看；
+   - **每天 `dailySummaryTime`（默认 22:00）**：发送每日总结，包含当天查询次数、状态分布、失败次数。
 5. 休眠 `intervalMinutes ± jitterMinutes`。
+
+每日统计保存在 `data/daily.json`（只含日期、次数、状态分布，不含个人信息）。
 
 状态文件示例：
 
@@ -302,6 +320,7 @@ unit 里用 `xvfb-run … node src/cli.js --monitor` 以非 root 用户运行。
 
 | 现象 | 处理 |
 | --- | --- |
+| 页面出现 `Sorry, you have been blocked` | Cloudflare 封了当前出口 IP（短时间高频访问会触发）。**等 30–60 分钟再试**，不要连续重试；监控会按 60 分钟间隔自动恢复 |
 | `未找到可用的 Chrome/Chromium` | 安装 Chrome，或设置 `CHROME_PATH` / `browser.executablePath` |
 | 卡在"等待 Cloudflare" | 全新 profile 首次最严格，把窗口切到前台手动点一次复选框；之后会复用 Cookie |
 | `Passport Number is required.` / `First 5 Letters of Surname is required.` | NIV 查询必须同时填 `passportNumber` 与 `surname` |

@@ -21,17 +21,56 @@ export function formatStatusText({ caseMasked, fields = {}, changes = [], at = n
   return lines.join('\n');
 }
 
-export function buildStatusPayload({ label, caseMasked, fields, changes, url, at }) {
-  const title = changes.length
-    ? `[美签状态变更] ${label}`
-    : `[美签状态基线] ${label}`;
+const STATUS_TITLES = {
+  initial: '[美签初始状态]',
+  changed: '[美签状态变更]',
+  reminder: '[美签状态提醒]',
+  baseline: '[美签状态基线]',
+};
+
+/**
+ * 状态类通知统一构造。
+ * kind: initial（首次完整状态）| changed（发生变更）| reminder（变更后的二次提醒）| baseline（基线，默认不发）
+ */
+export function buildStatusPayload({ kind = 'baseline', label, caseMasked, fields, changes = [], url, at }) {
+  const prefix = STATUS_TITLES[kind] || STATUS_TITLES.baseline;
   return {
-    title,
+    title: `${prefix} ${label}`,
     text: formatStatusText({ caseMasked, fields, changes, at, url }),
     fields: fields || {},
-    changes: changes || [],
+    changes,
     caseMasked: caseMasked || '',
     url: url || '',
+    timestamp: new Date().toISOString(),
+  };
+}
+
+/** 每日总结正文：今天查询了多少次、状态分布如何。 */
+export function formatDailySummary({ stats = {}, at = nowLocal() }) {
+  const lines = [`日期：${stats.date || '(未知)'}`];
+  lines.push(`今日查询：${stats.runs || 0} 次${stats.failures ? `（失败 ${stats.failures} 次）` : ''}`);
+  const entries = Object.entries(stats.statusCounts || {}).sort((a, b) => b[1] - a[1]);
+  if (entries.length) {
+    lines.push('状态分布：');
+    for (const [status, count] of entries) lines.push(`  ${status} × ${count}`);
+  } else {
+    lines.push('状态分布：（今日未获取到状态）');
+  }
+  if (stats.lastStatus) lines.push(`最后一次状态：${stats.lastStatus}`);
+  if (stats.firstAt) lines.push(`首次查询：${stats.firstAt}`);
+  if (stats.lastAt) lines.push(`最后查询：${stats.lastAt}`);
+  lines.push('', `生成时间：${at}`);
+  return lines.join('\n');
+}
+
+export function buildDailySummaryPayload({ label, stats, at = nowLocal() }) {
+  return {
+    title: `[美签每日总结] ${label}`,
+    text: formatDailySummary({ stats, at }),
+    fields: {},
+    changes: [],
+    caseMasked: '',
+    url: '',
     timestamp: new Date().toISOString(),
   };
 }

@@ -10,17 +10,39 @@ import { captureCaptcha, reloadCaptcha, fillCaptcha } from './captcha.js';
 import { createCaptchaSolver } from './solvers.js';
 
 /**
+ * 清理超过保留天数的运行目录，避免长期监控把磁盘写满。
+ */
+export function cleanupOldRuns(outDir, retentionDays) {
+  const days = Number(retentionDays);
+  if (!days || days <= 0) return;
+  const cutoff = Date.now() - days * 24 * 3600 * 1000;
+  try {
+    for (const name of fs.readdirSync(outDir)) {
+      const m = /^run-(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})$/.exec(name);
+      if (!m) continue;
+      const [, y, mo, d, h, mi, s] = m;
+      const dirTime = new Date(`${y}-${mo}-${d}T${h}:${mi}:${s}`).getTime();
+      if (Number.isFinite(dirTime) && dirTime < cutoff) {
+        fs.rmSync(path.join(outDir, name), { recursive: true, force: true });
+      }
+    }
+  } catch { /* 清理失败不影响查询 */ }
+}
+
+/**
  * 执行一次完整查询。
  * @returns {Promise<{outcome:object, runDir:string, fields:object, attempts:number}>}
  */
 export async function runQuery(cfg, { log, dryRun = false } = {}) {
+  cleanupOldRuns(cfg.output.dir, cfg.output.retentionDays);
   const runDir = ensureDir(path.join(cfg.output.dir, `run-${timestampForDir()}`));
   // 每次运行固定写一份 run.log；外部 logger（如监控的 monitor.log）同时接收
   const runLog = new Logger(path.join(runDir, 'run.log'), { console: false });
   const L = log ? teeLogger(log, runLog) : runLog;
 
   const solver = createCaptchaSolver(cfg, L);
-  const { context, page } = await launchBrowser(cfg, L);
+  const handle = await launchBrowser(cfg, L);
+  const { page } = handle;
 
   try {
     await openStatusPage(page, cfg, L, runDir);
@@ -84,6 +106,6 @@ export async function runQuery(cfg, { log, dryRun = false } = {}) {
 
     return { outcome, runDir, fields, attempts };
   } finally {
-    await closeBrowser(context, cfg, L);
+    await closeBrowser(handle, cfg, L);
   }
 }

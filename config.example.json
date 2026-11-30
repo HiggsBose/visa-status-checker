@@ -15,7 +15,10 @@
     "viewportHeight": 900,
     "keepOpen": false,
     "noSandbox": false,
-    "disableDevShm": false
+    "disableDevShm": false,
+    "extraArgs": [],
+    "hiddenDesktop": false,
+    "hiddenDesktopPort": 19222
   },
 
   "captcha": {
@@ -48,15 +51,19 @@
   },
 
   "monitor": {
-    "intervalMinutes": 240,
-    "jitterMinutes": 60,
-    "minIntervalMinutes": 60,
+    "intervalMinutes": 60,
+    "jitterMinutes": 5,
+    "minIntervalMinutes": 30,
     "maxRuns": 0,
-    "notifyOnFirstRun": false,
+    "notifyOnFirstRun": true,
     "notifyOnFailure": false,
     "failureNotifyEvery": 3,
+    "changeReminderMinutes": 5,
+    "dailySummaryTime": "22:00",
+    "timeZone": "Asia/Shanghai",
     "statusFields": ["Status", "StatusDetails", "Case Last Updated"],
-    "stateFile": "data/state.json"
+    "stateFile": "data/state.json",
+    "dailyStatsFile": "data/daily.json"
   },
 
   "notify": {
@@ -110,6 +117,7 @@
   "output": {
     "dir": "out",
     "screenshots": true,
-    "saveHtml": true
+    "saveHtml": true,
+    "retentionDays": 7
   }
 }

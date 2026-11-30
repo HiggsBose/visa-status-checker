@@ -156,6 +156,8 @@ For IV cases completed before 2022-01-01, CEAC asks you to put `NA` into passpor
 | `userDataDir` | Persistent profile directory (default `.chrome-profile`) |
 | `noSandbox` | `true` in Docker/root (or set `VISA_NO_SANDBOX=1`) |
 | `disableDevShm` | `true` in Docker (or set `VISA_DISABLE_DEV_SHM=1`) |
+| `hiddenDesktop` | **Windows only**: run headed Chrome on a hidden desktop — no visible window, but still a real headed browser (no virtual-display driver needed) |
+| `hiddenDesktopPort` | CDP debug port for hidden-desktop mode (default 19222) |
 
 ### Captcha
 
@@ -173,13 +175,15 @@ For IV cases completed before 2022-01-01, CEAC asks you to put `NA` into passpor
 
 | Field | Description |
 | --- | --- |
-| `intervalMinutes` / `jitterMinutes` | Base interval ± random jitter (default 240 ± 60) |
-| `minIntervalMinutes` | Hard floor (default 60) — please don't go lower |
+| `intervalMinutes` / `jitterMinutes` | Base interval ± random jitter (default 60 ± 5) |
+| `minIntervalMinutes` | Hard floor (default 30) — please don't go lower |
 | `maxRuns` | `0` = run forever |
-| `notifyOnFirstRun` | Notify when the baseline is first recorded |
-| `notifyOnFailure` / `failureNotifyEvery` | Notify after N consecutive failures |
+| `notifyOnFirstRun` | Send the full status on the very first query (default true) |
+| `notifyOnFailure` / `failureNotifyEvery` | Notify after N consecutive failures (off by default) |
+| `changeReminderMinutes` | Re-send a reminder N minutes after a change (default 5, 0 = off) |
+| `dailySummaryTime` / `timeZone` | Daily summary time & timezone (default 22:00 / Asia/Shanghai) |
 | `statusFields` | Fields compared for changes |
-| `stateFile` | Where to persist the hash + last status |
+| `stateFile` / `dailyStatsFile` | State file and daily-stats file locations |
 
 ### Notify channels
 
@@ -294,7 +298,11 @@ What happens each round:
 1. Run one query (fresh captcha each time).
 2. Parse `Status`, `StatusDetails`, `Case Last Updated`.
 3. Compare with `data/state.json`.
-4. If changed (or baseline on first run with `notifyOnFirstRun`), send a notification containing the diff.
+4. Notify rules:
+   - **First query**: send the full status (`[美签初始状态]`);
+   - **No change**: send nothing;
+   - **Changed**: send the newest status immediately (`[美签状态变更]`), then send a reminder `changeReminderMinutes` (default 5) minutes later (`[美签状态提醒]`);
+   - **Every day at `dailySummaryTime` (default 22:00)**: send a daily summary with the number of queries, status distribution and failures.
 5. Sleep for `intervalMinutes ± jitterMinutes`.
 
 The state file looks like:
@@ -357,6 +365,7 @@ If you fork this project, keep the same defaults: don't commit `config.json`, `.
 
 | Symptom | Fix |
 | --- | --- |
+| `Sorry, you have been blocked` page | Cloudflare blocked your egress IP (usually caused by a burst of requests). **Wait 30–60 minutes**, do not retry in a loop; the monitor recovers automatically on its next interval |
 | `未找到可用的 Chrome/Chromium` | Install Chrome, or set `CHROME_PATH` / `browser.executablePath` |
 | Stuck on "waiting for Cloudflare" | First run on a fresh profile is strictest — let the window come to front and click the checkbox manually; later runs reuse cookies |
 | `Passport Number is required.` / `First 5 Letters of Surname is required.` | NIV queries need both `passportNumber` and `surname` |

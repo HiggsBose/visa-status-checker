@@ -21,6 +21,14 @@ async function detectChallenge(page) {
   }).catch(() => false);
 }
 
+/** Cloudflare 直接封禁（403 拦截页）：人机验证也无法通过，只能等解封。 */
+async function detectBlock(page) {
+  return page.evaluate(() => {
+    const text = document.body?.innerText || '';
+    return /you have been blocked|unable to access/i.test(text);
+  }).catch(() => false);
+}
+
 async function challengeCheckboxPoint(page) {
   const frame = page.locator('iframe[src*="challenges.cloudflare.com"]').first();
   const box = await frame.boundingBox().catch(() => null);
@@ -71,6 +79,9 @@ async function passHumanVerification(page, cfg, log, outDir) {
   const deadline = Date.now() + hv.autoWaitMs;
   while (Date.now() < deadline) {
     if (await ready()) { log.info('已通过安全校验'); return; }
+    if (await detectBlock(page)) {
+      throw new Error('Cloudflare 封禁了当前 IP（403 拦截页），人机验证也无法通过，请等待一段时间后再试');
+    }
     await sleep(900);
   }
 
