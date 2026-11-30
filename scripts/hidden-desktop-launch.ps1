@@ -6,7 +6,8 @@ param(
     [Parameter(Mandatory = $true)][string]$UserDataDir,
     [Parameter(Mandatory = $true)][int]$Port,
     [string]$Url = 'about:blank',
-    [string]$DesktopName = 'VisaBotDesktop'
+    [string]$DesktopName = 'VisaBotDesktop',
+    [string]$ProxyServer = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -76,6 +77,7 @@ $chromeArgs = @(
     '--window-size=1440,900'
     $Url
 )
+if ($ProxyServer) { $chromeArgs += ('--proxy-server=' + $ProxyServer) }
 $commandLine = '"' + $ChromePath + '" ' + ($chromeArgs -join ' ')
 
 $pi = New-Object HiddenDesktop+PROCESS_INFORMATION

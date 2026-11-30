@@ -153,6 +153,7 @@ async function launchHiddenDesktop(cfg, log) {
     '-ChromePath', exe,
     '-UserDataDir', cfg.browser.userDataDir,
     '-Port', String(port),
+    ...(cfg.browser.proxy ? ['-ProxyServer', String(cfg.browser.proxy)] : []),
     '-Url', 'about:blank',
   ], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
 
