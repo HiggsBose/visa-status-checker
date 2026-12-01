@@ -186,7 +186,7 @@ For IV cases completed before 2022-01-01, CEAC asks you to put `NA` into passpor
 | `startupDelayMinutes` | Cooldown before the first query (default 0; e.g. 120 after a Cloudflare block) |
 | `blockBackoffMaxMinutes` | Max backoff when a Cloudflare block is detected (default 360, doubling each time) |
 | `statusFields` | Fields compared for changes |
-| `stateFile` / `dailyStatsFile` | State file and daily-stats file locations |
+| `stateFile` / `summaryStatsFile` | State file and period-stats file locations |
 
 ### Notify channels
 
@@ -297,6 +297,7 @@ node src/cli.js --monitor --interval 240 --jitter 60 --max-runs 12
 
 # check the timing report (days until Issued)
 node src/cli.js --report
+node src/cli.js --summary-now   # send a period summary now (and reset it)
 ```
 
 What happens each round:
@@ -308,7 +309,7 @@ What happens each round:
    - **First query**: send the full status (`[美签初始状态]`);
    - **No change**: send nothing;
    - **Changed**: send the newest status immediately (`[美签状态变更]`), then send a reminder `changeReminderMinutes` (default 5) minutes later (`[美签状态提醒]`);
-   - **Every day at `dailySummaryTime` (default 22:00)**: send a daily summary with the number of queries, status distribution and failures.
+   - **Every day at `summaryTimes` (default 10:30 and 22:00)**: send a summary covering the period since the previous summary (query count, status distribution, failures). The period resets after each summary.
 5. Sleep for `intervalMinutes ± jitterMinutes`.
 
 The state file looks like:

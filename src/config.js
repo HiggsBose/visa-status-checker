@@ -80,7 +80,7 @@ export const DEFAULT_CONFIG = {
     notifyOnFailure: false,      // 连续失败是否通知
     failureNotifyEvery: 3,       // 连续失败 N 次后通知一次
     changeReminderMinutes: 5,    // 变更通知后，隔多久再提醒一次（0 = 不提醒）
-    dailySummaryTime: '22:00',   // 每天发送总结的时间（时区见 timeZone）
+    summaryTimes: ['10:30', '22:00'], // 每天发送区间总结的时间点（可多个）
     timeZone: 'Asia/Shanghai',
     // 启动冷却：启动后先等 N 分钟再查询（用于等 Cloudflare 封禁解除）
     startupDelayMinutes: 0,
@@ -88,7 +88,8 @@ export const DEFAULT_CONFIG = {
     blockBackoffMaxMinutes: 360,
     statusFields: ['Status', 'StatusDetails', 'Case Last Updated'],
     stateFile: 'data/state.json',
-    dailyStatsFile: 'data/daily.json',
+    // 区间统计：每次总结后重置，下一次总结统计"上次通知 → 本次通知"
+    summaryStatsFile: 'data/summary-stats.json',
   },
 
   // ---- 计时（Refused → Issued 天数） ----
@@ -135,6 +136,7 @@ export function resolveConfigPaths(cfg) {
   cfg.browser.userDataDir = fix(cfg.browser.userDataDir);
   cfg.output.dir = fix(cfg.output.dir);
   cfg.monitor.stateFile = fix(cfg.monitor.stateFile);
+  if (cfg.monitor.summaryStatsFile) cfg.monitor.summaryStatsFile = fix(cfg.monitor.summaryStatsFile);
   if (cfg.tracking?.file) cfg.tracking.file = fix(cfg.tracking.file);
   if (cfg.tracking?.reportFile) cfg.tracking.reportFile = fix(cfg.tracking.reportFile);
   if (cfg.captcha?.dsh?.patchFile) cfg.captcha.dsh.patchFile = fix(cfg.captcha.dsh.patchFile);
@@ -201,10 +203,15 @@ export function validateConfig(cfg, source = 'config') {
   if (m.jitterMinutes >= m.intervalMinutes) {
     warnings.push('monitor.jitterMinutes 过大，实际间隔可能接近 0，已自动收敛到 minIntervalMinutes');
   }
-  const summaryTime = String(m.dailySummaryTime || '');
-  const stm = summaryTime.match(/^(\d{1,2}):(\d{2})$/);
-  if (!stm || Number(stm[1]) > 23 || Number(stm[2]) > 59) {
-    problems.push('monitor.dailySummaryTime 需为 HH:MM 格式（如 "22:00"）');
+  const summaryTimes = Array.isArray(m.summaryTimes) ? m.summaryTimes : [];
+  if (!summaryTimes.length) {
+    problems.push('monitor.summaryTimes 至少需要一个时间点（如 ["10:30","22:00"]）');
+  }
+  for (const t of summaryTimes) {
+    const stm = String(t || '').match(/^(\d{1,2}):(\d{2})$/);
+    if (!stm || Number(stm[1]) > 23 || Number(stm[2]) > 59) {
+      problems.push(`monitor.summaryTimes 中的 "${t}" 不是合法的 HH:MM`);
+    }
   }
   if (Number(m.changeReminderMinutes) < 0) {
     problems.push('monitor.changeReminderMinutes 不能为负数');

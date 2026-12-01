@@ -4,9 +4,10 @@ import path from 'node:path';
 import { runQuery } from './query.js';
 import {
   caseKey, loadState, saveState, computeStatusChange, pickStatusFields,
-  loadDailyStats, recordDailyRun, saveDailyStats, nextDailyAt,
+  loadPeriodStats, recordPeriodRun, savePeriodStats, createPeriodStats,
+  nextSummaryAt, formatDateTimeInTz, dateKeyInTz,
 } from './state.js';
-import { notifyAll, buildStatusPayload, buildFailurePayload, buildDailySummaryPayload, buildTimingPayload } from './notify.js';
+import { notifyAll, buildStatusPayload, buildFailurePayload, buildSummaryPayload, buildTimingPayload } from './notify.js';
 import {
   loadTracking, saveTracking, initTracking, recordObservation, detectMilestones,
   buildTimingReport, saveReport, formatTimingLine, dateOnly,
@@ -67,26 +68,26 @@ export function releaseLock(file) {
 }
 
 /**
- * 每日定时任务：到点执行 onFire，然后安排下一天。
+ * 总结定时任务：每天按 summaryTimes（如 10:30 / 22:00）各执行一次，然后安排下一次。
  * 返回 { stop } 用于退出时清理。
  */
-export function scheduleDailySummary(cfg, log, onFire) {
+export function scheduleSummary(cfg, log, onFire) {
   const tz = cfg.monitor.timeZone || 'Asia/Shanghai';
-  const time = cfg.monitor.dailySummaryTime || '22:00';
+  const times = (cfg.monitor.summaryTimes || ['22:00']).filter(Boolean);
   let timer = null;
   let stopped = false;
 
   const schedule = () => {
     if (stopped) return;
-    const next = nextDailyAt(new Date(), time, tz);
+    const next = nextSummaryAt(new Date(), times, tz);
     const delay = Math.max(1000, next.getTime() - Date.now());
-    log.info(`每日总结将在 ${next.toLocaleString('zh-CN', { timeZone: tz, hour12: false })} 发送（约 ${Math.round(delay / 60000)} 分钟后）`);
+    log.info(`下一次总结将在 ${next.toLocaleString('zh-CN', { timeZone: tz, hour12: false })} 发送（约 ${Math.round(delay / 60000)} 分钟后）`);
     timer = setTimeout(async () => {
       if (stopped) return;
       try {
         await onFire();
       } catch (e) {
-        log.error(`每日总结发送失败：${e.message}`);
+        log.error(`总结发送失败：${e.message}`);
       }
       schedule();
     }, delay);
@@ -95,6 +96,38 @@ export function scheduleDailySummary(cfg, log, onFire) {
 
   schedule();
   return { stop() { stopped = true; if (timer) clearTimeout(timer); } };
+}
+
+/**
+ * 初始化/迁移区间统计。
+ * 优先读 summaryStatsFile；首次运行时尝试从旧的按天统计（同目录 daily.json）迁移当天数据。
+ */
+export function seedSummaryStats(cfg, tz, log) {
+  const file = cfg.monitor.summaryStatsFile;
+  const existing = loadPeriodStats(file);
+  if (existing) return existing;
+
+  const legacy = loadPeriodStats(path.join(path.dirname(file), 'daily.json'));
+  const todayKey = dateKeyInTz(new Date(), tz);
+  if (legacy && legacy.date === todayKey) {
+    const seeded = {
+      ...createPeriodStats(`${todayKey}T00:00:00+08:00`),
+      runs: legacy.runs || 0,
+      failures: legacy.failures || 0,
+      statusCounts: legacy.statusCounts || {},
+      lastStatus: legacy.lastStatus || '',
+      lastFailureReason: legacy.lastFailureReason || '',
+      firstAt: legacy.firstAt || null,
+      lastAt: legacy.lastAt || null,
+    };
+    savePeriodStats(file, seeded);
+    log?.info?.(`已从旧每日统计迁移：${seeded.runs} 次查询`);
+    return seeded;
+  }
+
+  const fresh = createPeriodStats(new Date().toISOString());
+  savePeriodStats(file, fresh);
+  return fresh;
 }
 
 /**
@@ -122,7 +155,7 @@ export async function runMonitor(cfg, { log, runOnce = false, maxRuns } = {}) {
   let blockedStreak = 0;
   let stoppedBySignal = false;
   let state = loadState(cfg.monitor.stateFile);
-  let dailyTimer = null;
+  let summaryTimer = null;
   const trackingFile = cfg.tracking?.file;
   let tracking = cfg.tracking?.enabled ? loadTracking(trackingFile) : null;
 
@@ -153,13 +186,16 @@ export async function runMonitor(cfg, { log, runOnce = false, maxRuns } = {}) {
     }
 
     if (!runOnce) {
-      dailyTimer = scheduleDailySummary(cfg, log, async () => {
-        const stats = loadDailyStats(cfg.monitor.dailyStatsFile, tz);
-        log.info(`发送每日总结：${stats.date}，共 ${stats.runs} 次查询`);
-        const payload = buildDailySummaryPayload({ label, stats });
+      summaryTimer = scheduleSummary(cfg, log, async () => {
+        const stats = seedSummaryStats(cfg, tz, log);
+        const periodText = `${formatDateTimeInTz(stats.periodStart, tz)} → ${formatDateTimeInTz(new Date(), tz)}`;
+        log.info(`发送总结：${periodText}，共 ${stats.runs} 次查询`);
+        const payload = buildSummaryPayload({ label, stats, periodText });
         const line = formatTimingLine(loadTracking(trackingFile), { tz });
         if (line) payload.text += `\n${line}`;
         await notifyAll(cfg, payload, log);
+        // 发送后重置区间，下次统计从此刻开始
+        savePeriodStats(cfg.monitor.summaryStatsFile, createPeriodStats(new Date().toISOString()));
       });
     }
 
@@ -186,11 +222,11 @@ export async function runMonitor(cfg, { log, runOnce = false, maxRuns } = {}) {
         outcome = { type: 'error', message: e.message };
       }
 
-      // 每次查询都计入当日统计
-      const daily = recordDailyRun(loadDailyStats(cfg.monitor.dailyStatsFile, tz), {
+      // 每次查询都计入区间统计（上次总结 → 本次总结）
+      const stats = seedSummaryStats(cfg, tz, log);
+      savePeriodStats(cfg.monitor.summaryStatsFile, recordPeriodRun(stats, {
         type: outcome.type, fields, message: outcome.message,
-      });
-      saveDailyStats(cfg.monitor.dailyStatsFile, daily);
+      }));
 
       if (outcome.type === 'result') {
         failures = 0;
@@ -291,7 +327,7 @@ export async function runMonitor(cfg, { log, runOnce = false, maxRuns } = {}) {
       if (reason === 'signal') { stoppedBySignal = true; break; }
     }
   } finally {
-    dailyTimer?.stop();
+    summaryTimer?.stop();
     releaseLock(lockFile);
   }
 

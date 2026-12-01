@@ -4,7 +4,6 @@
   "caseNumber": "",
   "passportNumber": "",
   "surname": "",
-
   "browser": {
     "headless": false,
     "channel": "",
@@ -21,7 +20,6 @@
     "hiddenDesktop": false,
     "hiddenDesktopPort": 19222
   },
-
   "captcha": {
     "solver": "auto",
     "maxAttempts": 8,
@@ -42,7 +40,6 @@
       "timeoutMs": 30000
     }
   },
-
   "humanVerification": {
     "autoWaitMs": 25000,
     "clickAttempts": 3,
@@ -50,7 +47,6 @@
     "manualWaitMs": 180000,
     "dshAssist": false
   },
-
   "monitor": {
     "intervalMinutes": 60,
     "jitterMinutes": 5,
@@ -60,24 +56,33 @@
     "notifyOnFailure": false,
     "failureNotifyEvery": 3,
     "changeReminderMinutes": 5,
-    "dailySummaryTime": "22:00",
     "timeZone": "Asia/Shanghai",
     "startupDelayMinutes": 0,
     "blockBackoffMaxMinutes": 360,
-    "statusFields": ["Status", "StatusDetails", "Case Last Updated"],
+    "statusFields": [
+      "Status",
+      "StatusDetails",
+      "Case Last Updated"
+    ],
     "stateFile": "data/state.json",
-    "dailyStatsFile": "data/daily.json"
+    "summaryTimes": [
+      "10:30",
+      "22:00"
+    ],
+    "summaryStatsFile": "data/summary-stats.json"
   },
-
   "tracking": {
     "enabled": true,
     "file": "data/tracking.json",
     "reportFile": "data/tracking-report.md",
     "interviewDate": "",
-    "refusedStatuses": ["Refused"],
-    "issuedStatuses": ["Issued"]
+    "refusedStatuses": [
+      "Refused"
+    ],
+    "issuedStatuses": [
+      "Issued"
+    ]
   },
-
   "notify": {
     "timeoutMs": 15000,
     "channels": [
@@ -125,7 +130,6 @@
       }
     ]
   },
-
   "output": {
     "dir": "out",
     "screenshots": true,

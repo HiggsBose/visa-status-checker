@@ -5,9 +5,9 @@ import path from 'node:path';
 import { loadConfig, ROOT } from './config.js';
 import { Logger, ensureDir } from './util.js';
 import { runQuery } from './query.js';
-import { runMonitor } from './monitor.js';
-import { notifyTest, notifyAll, buildDailySummaryPayload } from './notify.js';
-import { loadDailyStats } from './state.js';
+import { runMonitor, seedSummaryStats } from './monitor.js';
+import { notifyTest, notifyAll, buildSummaryPayload } from './notify.js';
+import { savePeriodStats, createPeriodStats, formatDateTimeInTz } from './state.js';
 import { loadTracking, buildTimingReport } from './tracking.js';
 import { formatFields } from './parse.js';
 import { CEAC_URL } from './ceac.js';
@@ -45,7 +45,7 @@ const HELP = `
   --interval <分钟>      监控基础间隔
   --jitter <分钟>        监控间隔随机抖动
   --notify-test          发送测试通知
-  --daily-summary-now    立即发送一次今日总结（调试/补发用）
+  --summary-now          立即发送一次区间总结（并重置统计）
   --report               查看计时报告（距离 Issued 多少天）
   --init                 生成配置模板
   -h, --help             显示帮助
@@ -65,7 +65,7 @@ function parseArgs(argv) {
   ]);
   const boolFlags = new Set([
     'headless', 'headed', 'manual', 'dry-run', 'keep-open', 'json',
-    'init', 'help', 'version', 'monitor', 'once', 'notify-test', 'daily-summary-now', 'report', 'verbose',
+    'init', 'help', 'version', 'monitor', 'once', 'notify-test', 'summary-now', 'daily-summary-now', 'report', 'verbose',
   ]);
   for (let i = 0; i < argv.length; i++) {
     const raw = argv[i];
@@ -182,12 +182,16 @@ async function main() {
       return;
     }
 
-    if (args['daily-summary-now']) {
+    if (args['summary-now'] || args['daily-summary-now']) {
       const cfg = loadConfig({ configPath: args.config, overrides: buildOverrides(args) });
-      const stats = loadDailyStats(cfg.monitor.dailyStatsFile, cfg.monitor.timeZone);
+      const tz = cfg.monitor.timeZone || 'Asia/Shanghai';
       const label = `${cfg.location || String(cfg.visaType).toUpperCase()} / ${String(cfg.visaType).toUpperCase()}`;
-      log.info(`发送今日总结：${stats.date}，共 ${stats.runs} 次查询`);
-      const results = await notifyAll(cfg, buildDailySummaryPayload({ label, stats }), log);
+      const stats = seedSummaryStats(cfg, tz, log);
+      const periodText = `${formatDateTimeInTz(stats.periodStart, tz)} → ${formatDateTimeInTz(new Date(), tz)}`;
+      log.info(`发送总结：${periodText}，共 ${stats.runs} 次查询`);
+      const results = await notifyAll(cfg, buildSummaryPayload({ label, stats, periodText }), log);
+      // 手动发送同样重置区间，保持"上次通知 → 本次通知"的语义
+      savePeriodStats(cfg.monitor.summaryStatsFile, createPeriodStats(new Date().toISOString()));
       process.exitCode = results.some((r) => !r.ok) ? 1 : 0;
       return;
     }

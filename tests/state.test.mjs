@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   caseKey, normalizeFieldValue, pickStatusFields, computeStatusChange,
-  zonedParts, dateKeyInTz, nextDailyAt, createDailyStats, recordDailyRun,
+  zonedParts, dateKeyInTz, nextDailyAt, nextSummaryAt, formatDateTimeInTz,
+  createPeriodStats, recordPeriodRun,
 } from '../src/state.js';
 
 test('caseKey 稳定且不包含原始案号', () => {
@@ -90,16 +91,29 @@ test('nextDailyAt：未到点返回今天，已过点返回明天', () => {
   assert.equal(after.toISOString(), '2026-12-01T14:00:00.000Z');
 });
 
-test('recordDailyRun 统计成功与失败', () => {
-  let stats = createDailyStats('2026-11-30');
-  stats = recordDailyRun(stats, { type: 'result', fields: { Status: 'Issued' } });
-  stats = recordDailyRun(stats, { type: 'result', fields: { Status: 'Issued' } });
-  stats = recordDailyRun(stats, { type: 'result', fields: { Status: 'Ready' } });
-  stats = recordDailyRun(stats, { type: 'not-found', fields: {}, message: 'Your search did not return any data.' });
-  assert.equal(stats.runs, 4);
+test('nextSummaryAt 支持每天多个总结时间点', () => {
+  const tz = 'Asia/Shanghai';
+  // 上海 09:00 → 下一个是 10:30
+  const a = nextSummaryAt(new Date('2026-12-01T01:00:00Z'), ['10:30', '22:00'], tz);
+  assert.equal(a.toISOString(), '2026-12-01T02:30:00.000Z');
+  // 上海 23:00 → 次日 10:30
+  const b = nextSummaryAt(new Date('2026-12-01T15:00:00Z'), ['10:30', '22:00'], tz);
+  assert.equal(b.toISOString(), '2026-12-02T02:30:00.000Z');
+});
+
+test('formatDateTimeInTz 输出指定时区时间', () => {
+  assert.equal(formatDateTimeInTz(new Date('2026-12-01T02:30:00Z'), 'Asia/Shanghai'), '2026-12-01 10:30');
+});
+
+test('recordPeriodRun 统计成功与失败', () => {
+  let stats = createPeriodStats('2026-12-01T00:00:00.000Z');
+  stats = recordPeriodRun(stats, { type: 'result', fields: { Status: 'Refused' } });
+  stats = recordPeriodRun(stats, { type: 'result', fields: { Status: 'Issued' } });
+  stats = recordPeriodRun(stats, { type: 'not-found', fields: {}, message: 'Your search did not return any data.' });
+  assert.equal(stats.runs, 3);
   assert.equal(stats.failures, 1);
-  assert.deepEqual(stats.statusCounts, { Issued: 2, Ready: 1 });
-  assert.equal(stats.lastStatus, 'Ready');
+  assert.deepEqual(stats.statusCounts, { Refused: 1, Issued: 1 });
+  assert.equal(stats.lastStatus, 'Issued');
   assert.match(stats.lastFailureReason, /did not return any data/);
   assert.ok(stats.firstAt);
   assert.ok(stats.lastAt);

@@ -128,25 +128,45 @@ export function saveJsonFile(file, value) {
   fs.renameSync(tmp, file);
 }
 
-export function createDailyStats(dateKey) {
+/** 下一个总结时间点（支持每天多个时间，如 10:30 / 22:00）。 */
+export function nextSummaryAt(now, times = ['22:00'], tz = 'Asia/Shanghai') {
+  const list = (Array.isArray(times) ? times : [times]).filter(Boolean);
+  if (!list.length) return nextDailyAt(now, '22:00', tz);
+  return list
+    .map((t) => nextDailyAt(now, t, tz))
+    .reduce((a, b) => (a.getTime() <= b.getTime() ? a : b));
+}
+
+/** 指定时区的 "YYYY-MM-DD HH:mm"。 */
+export function formatDateTimeInTz(dateLike, tz = 'Asia/Shanghai') {
+  const d = dateLike instanceof Date ? dateLike : new Date(dateLike);
+  if (Number.isNaN(d.getTime())) return String(dateLike || '');
+  const p = zonedParts(d, tz);
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${p.year}-${pad(p.month)}-${pad(p.day)} ${pad(p.hour)}:${pad(p.minute)}`;
+}
+
+export function createPeriodStats(periodStart) {
   return {
-    date: dateKey, runs: 0, failures: 0, statusCounts: {},
+    periodStart: periodStart || new Date().toISOString(),
+    runs: 0, failures: 0, statusCounts: {},
     lastStatus: '', lastFailureReason: '', firstAt: null, lastAt: null,
   };
 }
 
-/** 读取当日统计；跨天或文件不存在时返回空统计。 */
-export function loadDailyStats(file, tz = 'Asia/Shanghai', now = new Date()) {
-  const key = dateKeyInTz(now, tz);
+/** 读取区间统计；文件不存在返回 null（由调用方决定初始化/迁移）。 */
+export function loadPeriodStats(file) {
   const raw = loadJsonFile(file);
-  if (raw && raw.date === key) {
-    return { ...createDailyStats(key), ...raw, statusCounts: { ...(raw.statusCounts || {}) } };
-  }
-  return createDailyStats(key);
+  if (!raw || typeof raw !== 'object') return null;
+  return {
+    ...createPeriodStats(raw.periodStart),
+    ...raw,
+    statusCounts: { ...(raw.statusCounts || {}) },
+  };
 }
 
 /** 记录一次查询（成功记录状态分布，失败计入 failures 并记下原因）。 */
-export function recordDailyRun(stats, { type, fields, message }) {
+export function recordPeriodRun(stats, { type, fields, message }) {
   const next = { ...stats, statusCounts: { ...(stats.statusCounts || {}) } };
   next.runs += 1;
   const nowIso = new Date().toISOString();
@@ -163,6 +183,6 @@ export function recordDailyRun(stats, { type, fields, message }) {
   return next;
 }
 
-export function saveDailyStats(file, stats) {
+export function savePeriodStats(file, stats) {
   saveJsonFile(file, stats);
 }

@@ -45,29 +45,28 @@ export function buildStatusPayload({ kind = 'baseline', label, caseMasked, field
   };
 }
 
-/** 每日总结正文：今天查询了多少次、状态分布如何。 */
-export function formatDailySummary({ stats = {}, at = nowLocal() }) {
-  const lines = [`日期：${stats.date || '(未知)'}`];
-  lines.push(`今日查询：${stats.runs || 0} 次${stats.failures ? `（失败 ${stats.failures} 次）` : ''}`);
+/** 区间总结正文：上次通知到本次通知之间的查询次数与状态分布。 */
+export function formatPeriodSummary({ stats = {}, at = nowLocal(), periodText = '' }) {
+  const lines = [];
+  if (periodText) lines.push(`统计区间：${periodText}`);
+  lines.push(`查询次数：${stats.runs || 0} 次${stats.failures ? `（失败 ${stats.failures} 次）` : ''}`);
   const entries = Object.entries(stats.statusCounts || {}).sort((a, b) => b[1] - a[1]);
   if (entries.length) {
     lines.push('状态分布：');
     for (const [status, count] of entries) lines.push(`  ${status} × ${count}`);
   } else {
-    lines.push('状态分布：（今日未获取到状态）');
+    lines.push('状态分布：（本区间未获取到状态）');
   }
   if (stats.lastFailureReason) lines.push(`最近失败原因：${stats.lastFailureReason}`);
   if (stats.lastStatus) lines.push(`最后一次状态：${stats.lastStatus}`);
-  if (stats.firstAt) lines.push(`首次查询：${stats.firstAt}`);
-  if (stats.lastAt) lines.push(`最后查询：${stats.lastAt}`);
   lines.push('', `生成时间：${at}`);
   return lines.join('\n');
 }
 
-export function buildDailySummaryPayload({ label, stats, at = nowLocal() }) {
+export function buildSummaryPayload({ label, stats, at = nowLocal(), periodText = '' }) {
   return {
-    title: `[美签每日总结] ${label}`,
-    text: formatDailySummary({ stats, at }),
+    title: `[美签总结] ${label}`,
+    text: formatPeriodSummary({ stats, at, periodText }),
     fields: {},
     changes: [],
     caseMasked: '',

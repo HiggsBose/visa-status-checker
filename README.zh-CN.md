@@ -166,11 +166,11 @@ IV 若在 2022-01-01 前完成 DS-160，按页面提示护照号与姓氏填 `NA
 | `notifyOnFirstRun` | 第一次查询是否发送完整状态（默认 true） |
 | `notifyOnFailure` / `failureNotifyEvery` | 连续失败 N 次后通知（默认关闭） |
 | `changeReminderMinutes` | 状态变更后多少分钟再提醒一次（默认 5，0 = 关闭） |
-| `dailySummaryTime` / `timeZone` | 每日总结时间与时区（默认 22:00 / Asia/Shanghai） |
+| `summaryTimes` / `timeZone` | 每天发送总结的时间点（默认 `["10:30","22:00"]`）与时区 |
 | `startupDelayMinutes` | 启动冷却：启动后先等 N 分钟再查询（默认 0；被封禁时可设 120） |
 | `blockBackoffMaxMinutes` | 检测到 Cloudflare 封禁时的最大退避（默认 360 分钟，按 2ⁿ 递增） |
 | `statusFields` | 参与比对的字段 |
-| `stateFile` / `dailyStatsFile` | 状态文件与每日统计文件位置 |
+| `stateFile` / `summaryStatsFile` | 状态文件与区间统计文件位置 |
 
 ### 通知渠道
 
@@ -250,6 +250,7 @@ node src/cli.js --monitor                 # 一直跑
 node src/cli.js --monitor --once          # 只跑一轮（适合 cron / systemd timer）
 node src/cli.js --monitor --interval 240 --jitter 60 --max-runs 12
 node src/cli.js --report                  # 查看计时报告（距离 Issued 多少天）
+node src/cli.js --summary-now             # 立即发一次区间总结（并重置统计）
 ```
 
 每轮流程：
@@ -261,10 +262,10 @@ node src/cli.js --report                  # 查看计时报告（距离 Issued �
    - **第一次查询**：发送完整状态（`[美签初始状态]`）；
    - **状态无变化**：不发送；
    - **状态有变化**：立即发送最新状态（`[美签状态变更]`），并在 `changeReminderMinutes`（默认 5）分钟后再发一次提醒（`[美签状态提醒]`），避免漏看；
-   - **每天 `dailySummaryTime`（默认 22:00）**：发送每日总结，包含当天查询次数、状态分布、失败次数。
+   - **每天 `summaryTimes`（默认 10:30 和 22:00）**：发送区间总结，统计"上次总结 → 本次总结"之间的查询次数、状态分布、失败次数；发送后统计区间自动重置。
 5. 休眠 `intervalMinutes ± jitterMinutes`。
 
-每日统计保存在 `data/daily.json`（只含日期、次数、状态分布，不含个人信息）。
+区间统计保存在 `data/summary-stats.json`，每次总结后重置；只含次数与状态分布，不含个人信息。
 
 ### 计时与报告
 

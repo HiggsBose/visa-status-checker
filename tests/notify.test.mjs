@@ -3,8 +3,7 @@ import assert from 'node:assert/strict';
 import {
   buildFeishuBody, buildTelegramBody, buildNtfyRequest, buildBarkUrl,
   buildStatusPayload, buildFailurePayload, formatStatusText, buildLarkCliArgs,
-  buildDailySummaryPayload,
-  buildTimingPayload,
+  buildSummaryPayload, buildTimingPayload,
 } from '../src/notify.js';
 
 const payload = {
@@ -73,32 +72,36 @@ test('状态通知标题按 kind 区分（初始/变更/提醒）', () => {
   assert.match(buildStatusPayload({ ...base, kind: 'reminder', changes: [] }).title, /提醒/);
 });
 
-test('每日总结正文包含查询次数与状态分布', () => {
+test('区间总结正文包含统计区间、查询次数与状态分布', () => {
   const stats = {
-    date: '2026-11-30', runs: 6, failures: 1,
-    statusCounts: { Issued: 4, Ready: 2 }, lastStatus: 'Issued',
-    firstAt: '2026-11-30T01:00:00.000Z', lastAt: '2026-11-30T13:00:00.000Z',
+    periodStart: '2026-11-30T14:00:00.000Z', runs: 6, failures: 1,
+    statusCounts: { Issued: 4, Refused: 2 }, lastStatus: 'Issued',
   };
-  const p = buildDailySummaryPayload({ label: 'BEIJING / NIV', stats, at: '2026-11-30 22:00:00' });
-  assert.match(p.title, /每日总结/);
-  assert.match(p.text, /今日查询：6 次（失败 1 次）/);
+  const p = buildSummaryPayload({
+    label: 'BEIJING / NIV', stats,
+    periodText: '2026-11-30 22:00 → 2026-12-01 10:30',
+    at: '2026-12-01 10:30:00',
+  });
+  assert.match(p.title, /总结/);
+  assert.match(p.text, /统计区间：2026-11-30 22:00 → 2026-12-01 10:30/);
+  assert.match(p.text, /查询次数：6 次（失败 1 次）/);
   assert.match(p.text, /Issued × 4/);
-  assert.match(p.text, /Ready × 2/);
+  assert.match(p.text, /Refused × 2/);
   assert.match(p.text, /最后一次状态：Issued/);
 });
 
-test('每日总结：无数据时给出明确提示', () => {
-  const p = buildDailySummaryPayload({ label: 'BEIJING / NIV', stats: { date: '2026-11-30', runs: 0, statusCounts: {} } });
-  assert.match(p.text, /今日查询：0 次/);
-  assert.match(p.text, /未获取到状态/);
+test('区间总结：无数据时给出明确提示', () => {
+  const p = buildSummaryPayload({ label: 'BEIJING / NIV', stats: { periodStart: 'x', runs: 0, statusCounts: {} } });
+  assert.match(p.text, /查询次数：0 次/);
+  assert.match(p.text, /本区间未获取到状态/);
 });
 
-test('每日总结：包含最近失败原因', () => {
+test('区间总结：包含最近失败原因', () => {
   const stats = {
-    date: '2026-11-30', runs: 2, failures: 1, statusCounts: {},
+    runs: 2, failures: 1, statusCounts: {},
     lastFailureReason: 'Cloudflare 封禁了当前 IP（403 拦截页）',
   };
-  const p = buildDailySummaryPayload({ label: 'BEIJING / NIV', stats });
+  const p = buildSummaryPayload({ label: 'BEIJING / NIV', stats });
   assert.match(p.text, /最近失败原因：Cloudflare 封禁了当前 IP/);
 });
 
