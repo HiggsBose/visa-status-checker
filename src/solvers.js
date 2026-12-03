@@ -29,9 +29,16 @@ async function askManual(imagePath, log) {
  * 创建验证码识别器。
  * solver 取值：auto（dsh→api→manual）| dsh | api | manual
  */
+/** 根据配置决定验证码识别顺序（纯函数，便于测试）。 */
+export function buildSolverOrder(cfg, { isTTY = process.stdin.isTTY } = {}) {
+  const configured = cfg?.captcha?.solver || 'auto';
+  if (configured === 'auto') return isTTY ? ['dsh', 'api', 'manual'] : ['dsh', 'api'];
+  return [configured];
+}
+
 export function createCaptchaSolver(cfg, log) {
   const configured = cfg.captcha.solver || 'auto';
-  const order = configured === 'auto' ? ['dsh', 'api', 'manual'] : [configured];
+  const order = buildSolverOrder(cfg);
   const finite = order.filter((s) => ['dsh', 'api', 'manual'].includes(s));
 
   async function solveWith(name, imagePath) {
@@ -46,6 +53,9 @@ export function createCaptchaSolver(cfg, log) {
     if (name === 'api') {
       log.info('直接调用 DSH 同款模型端点识别验证码（快速通道）…');
       return askModel({ prompt: apiPrompt, imagePath, cfg, log });
+    }
+    if (!process.stdin.isTTY) {
+      throw new Error('manual 验证码需要交互终端；后台/服务运行时请使用 --solver api 或 dsh');
     }
     return askManual(imagePath, log);
   }
@@ -65,7 +75,7 @@ export function createCaptchaSolver(cfg, log) {
           log.warn(`验证码识别方式「${name}」失败：${e.message}`);
         }
       }
-      if (finite.includes('manual') && process.stdin.isTTY) {
+      if (configured === 'auto' && process.stdin.isTTY) {
         // 所有自动方式失败时，最后一次机会交给人工
         try {
           const raw = await askManual(imagePath, log);

@@ -86,6 +86,8 @@ export const DEFAULT_CONFIG = {
     startupDelayMinutes: 0,
     // 检测到 Cloudflare IP 封禁时，按 2^n 退避，最长 N 分钟
     blockBackoffMaxMinutes: 360,
+    // 单轮查询硬超时（分钟），防止某轮卡死导致监控停摆
+    runTimeoutMinutes: 10,
     statusFields: ['Status', 'StatusDetails', 'Case Last Updated'],
     stateFile: 'data/state.json',
     // 区间统计：每次总结后重置，下一次总结统计"上次通知 → 本次通知"

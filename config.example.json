@@ -69,7 +69,8 @@
       "10:30",
       "22:00"
     ],
-    "summaryStatsFile": "data/summary-stats.json"
+    "summaryStatsFile": "data/summary-stats.json",
+    "runTimeoutMinutes": 10
   },
   "tracking": {
     "enabled": true,

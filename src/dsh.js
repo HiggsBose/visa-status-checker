@@ -148,6 +148,13 @@ export function runDshHeadless(task, { cfg, log } = {}) {
       if (settled) return;
       timedOut = true;
       killTree();
+      // 兜底：即使子进程没有触发 close，也不能让调用方永久挂起
+      setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve({ ok: false, answer: '', stdout, stderr, code: null, timedOut: true, elapsedMs: Date.now() - started });
+      }, 5000);
     }, timeoutMs);
 
     child.stdout.on('data', (d) => { stdout += d.toString('utf8'); });

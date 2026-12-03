@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { runQuery } from './query.js';
+import { killProjectChrome } from './browser.js';
 import {
   caseKey, loadState, saveState, computeStatusChange, pickStatusFields,
   loadPeriodStats, recordPeriodRun, savePeriodStats, createPeriodStats,
@@ -130,6 +131,17 @@ export function seedSummaryStats(cfg, tz, log) {
   return fresh;
 }
 
+/** 给一个 Promise 加超时，避免某轮查询卡死导致监控永久停摆。 */
+export function withTimeout(promise, ms, message) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(message)), ms);
+    promise.then(
+      (v) => { clearTimeout(timer); resolve(v); },
+      (e) => { clearTimeout(timer); reject(e); },
+    );
+  });
+}
+
 /**
  * 运行监控主循环。
  * @param {object} cfg 完整配置
@@ -215,10 +227,17 @@ export async function runMonitor(cfg, { log, runOnce = false, maxRuns } = {}) {
       let outcome;
       let fields = {};
       try {
-        const result = await runQuery(cfg, { log });
+        const timeoutMin = Number(cfg.monitor.runTimeoutMinutes) || 10;
+        const result = await withTimeout(
+          runQuery(cfg, { log }),
+          timeoutMin * 60 * 1000,
+          `本轮查询超时（超过 ${timeoutMin} 分钟）`,
+        );
         outcome = result.outcome;
         fields = result.fields || {};
       } catch (e) {
+        // 超时或异常时清理可能残留的浏览器，避免下一轮端口冲突
+        killProjectChrome(cfg.browser.userDataDir);
         outcome = { type: 'error', message: e.message };
       }
 

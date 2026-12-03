@@ -148,6 +148,10 @@ async function launchHiddenDesktop(cfg, log) {
     }
   }
 
+  // 清理上次异常退出/重启后残留的 Chrome，避免调试端口被占用
+  killProjectChrome(cfg.browser.userDataDir);
+  await sleep(500);
+
   const child = spawn('powershell', [
     '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', HIDDEN_LAUNCHER,
     '-ChromePath', exe,
@@ -194,6 +198,15 @@ async function launchHiddenDesktop(cfg, log) {
   context.setDefaultTimeout(cfg.browser.timeoutMs);
   log.info(`浏览器已启动（隐藏桌面，pid=${info.pid}，端口 ${port}）`);
   return { context, page, chromePid: info.pid, hiddenDesktop: true };
+}
+
+/** 杀掉使用指定 profile 的残留 Chrome（异常退出/重启后可能占用调试端口）。 */
+export function killProjectChrome(userDataDir) {
+  try {
+    const dir = String(userDataDir || '').replace(/'/g, "''");
+    const script = `Get-CimInstance Win32_Process -Filter "Name='chrome.exe'" | Where-Object { $_.CommandLine -like '*${dir}*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`;
+    spawn('powershell', ['-NoProfile', '-Command', script], { windowsHide: true, stdio: 'ignore' });
+  } catch { /* 忽略清理失败 */ }
 }
 
 /** 启动带持久化用户目录的浏览器（Cloudflare cookie 会留存，二次运行免校验）。 */
